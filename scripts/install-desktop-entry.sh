@@ -30,11 +30,11 @@ binary="$(realpath "${1:-target/debug/clutch}")"
 [ -x "$binary" ] || { echo "No executable at $binary; build it first (cargo build -p clutch)." >&2; exit 1; }
 
 for size in 32 64 128; do
-    install -Dm644 "src-tauri/icons/${size}x${size}.png" "$icons/${size}x${size}/apps/clutch.png"
+    install -Dm644 "desktop/src-tauri/icons/${size}x${size}.png" "$icons/${size}x${size}/apps/clutch.png"
 done
-install -Dm644 "src-tauri/icons/128x128@2x.png" "$icons/256x256/apps/clutch.png"
-install -Dm644 "src-tauri/icons/icon.png" "$icons/512x512/apps/clutch.png"
-install -Dm644 "ui/icons/clutch-logo.svg" "$icons/scalable/apps/clutch.svg"
+install -Dm644 "desktop/src-tauri/icons/128x128@2x.png" "$icons/256x256/apps/clutch.png"
+install -Dm644 "desktop/src-tauri/icons/icon.png" "$icons/512x512/apps/clutch.png"
+install -Dm644 "desktop/ui/icons/clutch-logo.svg" "$icons/scalable/apps/clutch.svg"
 
 mkdir -p "$(dirname "$entry")"
 cat > "$entry" <<DESKTOP

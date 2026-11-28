@@ -1,0 +1,23 @@
+[package]
+name = "clutch"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+serde = { workspace = true, features = ["derive"] }
+native = { path = "../../bridge" }
+librqbit.workspace = true
+mtorrent.workspace = true
+anyhow.workspace = true
+url.workspace = true
+tokio = { workspace = true, features = ["net"] }
+serde_json.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+rust-ini.workspace = true

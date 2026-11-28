@@ -21,6 +21,8 @@ struct Settings {
     /// WireGuard config and forward port from the last successful connect.
     config_path: String,
     forward_port: Option<u16>,
+    /// "light" or "dark". Given to the page before it loads (see `main`), so there's no flash.
+    theme: String,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             proxy_port: DEFAULT_SOCKS_PORT,
             config_path: String::new(),
             forward_port: None,
+            theme: "dark".into(),
         }
     }
 }
@@ -59,7 +62,8 @@ struct AppState {
     /// bound. While the bridge is stopped, `refuse_connections` keeps the port taken, so no other
     /// program can receive traffic meant for the proxy.
     socks: Result<Arc<TcpListener>, String>,
-    bridge: Mutex<BridgeSlot>,
+    /// In an Arc so startup can lock it before any command runs (see `main`).
+    bridge: Arc<Mutex<BridgeSlot>>,
 }
 
 /// Exactly one of these accepts on the SOCKS5 listener at a time.
@@ -67,6 +71,8 @@ struct AppState {
 struct BridgeSlot {
     running: Option<Bridge>,
     refuser: Option<JoinHandle<()>>,
+    /// Why connecting at startup failed; cleared by the next successful connect.
+    auto_connect_error: Option<String>,
 }
 
 impl BridgeSlot {
@@ -85,6 +91,7 @@ struct Status {
     /// The held proxy address, or `None` if the port couldn't be bound (see `proxy_error`).
     socks_addr: Option<String>,
     proxy_error: Option<String>,
+    auto_connect_error: Option<String>,
     /// Public address and ports to announce, when port forwarding is on.
     public_ip: Option<String>,
     public_tcp_port: Option<u16>,
@@ -102,9 +109,52 @@ fn status(state: &AppState, slot: &BridgeSlot) -> Status {
         running: slot.running.is_some(),
         socks_addr: socks_port(state).map(|port| format!("127.0.0.1:{port}")),
         proxy_error: state.socks.as_ref().err().cloned(),
+        auto_connect_error: slot.auto_connect_error.clone(),
         public_ip: mapping.map(|m| m.public_ip.to_string()),
         public_tcp_port: mapping.map(|m| m.tcp_port),
         public_udp_port: mapping.map(|m| m.udp_port),
+    }
+}
+
+/// Start the bridge if it isn't running, and remember the config and forward port once it is.
+async fn connect(
+    state: &AppState,
+    slot: &mut BridgeSlot,
+    config_path: String,
+    forward_port: Option<u16>,
+) -> Result<(), String> {
+    let socks = state.socks.clone()?;
+    if slot.running.is_some() {
+        return Ok(());
+    }
+    if let Some(refuser) = slot.refuser.take() {
+        refuser.abort(); // the bridge's SOCKS5 server takes over the listener
+    }
+    // A malformed config panics in setup.rs; in its own task that becomes an error, not a crash.
+    let listener = socks.clone();
+    let path = config_path.clone();
+    let started = tauri::async_runtime::spawn(async move {
+        Bridge::start(&path, forward_port, listener).await
+    })
+    .await
+    .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
+    .and_then(|r| r.map_err(|e| format!("{e:#}")));
+    match started {
+        Ok(bridge) => {
+            slot.running = Some(bridge);
+            slot.auto_connect_error = None;
+            let mut settings = Settings::load(&state.settings_path);
+            settings.config_path = config_path;
+            settings.forward_port = forward_port;
+            if let Err(e) = settings.save(&state.settings_path) {
+                eprintln!("{e}"); // connected anyway; only the remembered values are lost
+            }
+            Ok(())
+        }
+        Err(e) => {
+            slot.refuse(&socks);
+            Err(e)
+        }
     }
 }
 
@@ -114,37 +164,8 @@ async fn start_bridge(
     config_path: String,
     forward_port: Option<u16>,
 ) -> Result<Status, String> {
-    let socks = state.socks.clone()?;
     let mut slot = state.bridge.lock().await;
-    if slot.running.is_none() {
-        if let Some(refuser) = slot.refuser.take() {
-            refuser.abort(); // the bridge's SOCKS5 server takes over the listener
-        }
-        // A malformed config panics in setup.rs; in its own task that becomes an error, not a crash.
-        let listener = socks.clone();
-        let path = config_path.clone();
-        let started = tauri::async_runtime::spawn(async move {
-            Bridge::start(&path, forward_port, listener).await
-        })
-        .await
-        .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
-        .and_then(|r| r.map_err(|e| format!("{e:#}")));
-        match started {
-            Ok(bridge) => {
-                slot.running = Some(bridge);
-                let mut settings = Settings::load(&state.settings_path);
-                settings.config_path = config_path;
-                settings.forward_port = forward_port;
-                if let Err(e) = settings.save(&state.settings_path) {
-                    eprintln!("{e}"); // connected anyway; only the remembered values are lost
-                }
-            }
-            Err(e) => {
-                slot.refuse(&socks);
-                return Err(e);
-            }
-        }
-    }
+    connect(&state, &mut slot, config_path, forward_port).await?;
     Ok(status(&state, &slot))
 }
 
@@ -204,11 +225,121 @@ fn set_proxy_port(state: State<'_, AppState>, port: u16) -> Result<SettingsView,
     Ok(settings_view(&state))
 }
 
+#[tauri::command]
+fn set_theme(state: State<'_, AppState>, theme: String) -> Result<(), String> {
+    if theme != "light" && theme != "dark" {
+        return Err(format!("unknown theme {theme}"));
+    }
+    let mut settings = Settings::load(&state.settings_path);
+    settings.theme = theme;
+    settings.save(&state.settings_path)
+}
+
+/// Add a magnet link or .torrent file (its bytes) from the add dialog.
+#[tauri::command]
+async fn add_torrent(
+    app: tauri::AppHandle,
+    magnet: Option<String>,
+    torrent_file: Option<Vec<u8>>,
+) -> Result<(), String> {
+    let session = session(&app)?;
+    let add = match (magnet, torrent_file) {
+        (Some(magnet), _) => librqbit::AddTorrent::from_url(magnet),
+        (None, Some(bytes)) => librqbit::AddTorrent::from_bytes(bytes),
+        (None, None) => return Err("no magnet link or .torrent file".into()),
+    };
+    torrents::add(&session, add)
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// A row in the torrent list.
+#[derive(Serialize)]
+struct TorrentView {
+    id: usize,
+    name: String,
+    size: u64,
+    progress: f64,
+    /// A key of `STATUS_LABELS` in `ui/main.js`.
+    status: &'static str,
+    error: Option<String>,
+    /// Bytes per second.
+    down: u64,
+    up: u64,
+    peers: u32,
+}
+
+fn session(app: &tauri::AppHandle) -> Result<State<'_, Arc<librqbit::Session>>, String> {
+    // Not managed when the proxy port couldn't be bound (see setup).
+    app.try_state()
+        .ok_or_else(|| "torrent engine not running: the proxy port couldn't be bound".into())
+}
+
+#[tauri::command]
+fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String> {
+    use librqbit::TorrentStatsState as S;
+    Ok(session(&app)?.with_torrents(|torrents| {
+        torrents
+            .map(|(id, t)| {
+                let stats = t.stats();
+                let live = stats.live.as_ref();
+                TorrentView {
+                    id,
+                    name: t.name().unwrap_or_else(|| format!("Torrent {id}")),
+                    size: stats.total_bytes,
+                    progress: if stats.total_bytes == 0 {
+                        0.0
+                    } else {
+                        stats.progress_bytes as f64 / stats.total_bytes as f64
+                    },
+                    status: match stats.state {
+                        S::Initializing { .. } => "checking",
+                        S::Live if stats.finished => "seeding",
+                        S::Live => "downloading",
+                        S::Paused => "paused",
+                        S::Error => "error",
+                    },
+                    error: stats.error,
+                    down: live.map_or(0, |l| l.download_speed.as_bytes()),
+                    up: live.map_or(0, |l| l.upload_speed.as_bytes()),
+                    peers: live.map_or(0, |l| l.snapshot.peer_stats.live),
+                }
+            })
+            .collect()
+    }))
+}
+
+/// Remove a torrent; its downloaded files are kept.
+#[tauri::command]
+async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), String> {
+    session(&app)?
+        .delete(id.into(), false)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
 fn main() {
+    // librqbit reports tracker and peer problems only through `tracing`, tracker errors at debug
+    // (rare: one announce per interval). Override with RUST_LOG, e.g. RUST_LOG=librqbit=debug
+    // for every peer connection.
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "warn,librqbit=info,librqbit_tracker_comms=debug".into()),
+        )
+        .init();
     tauri::Builder::default()
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let settings = Settings::load(&settings_path);
+
+            // The window is created here, not from tauri.conf.json ("create": false), so the
+            // saved theme can be set before any page script runs (read by theme.js).
+            let theme = serde_json::to_string(&settings.theme)?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .initialization_script(format!("window.__CLUTCH_THEME__ = {theme};"))
+                .build()?;
 
             let socks = tauri::async_runtime::block_on(bind_socks(settings.proxy_port))
                 .map_err(|e| format!("{e:#}"));
@@ -220,18 +351,38 @@ fn main() {
                                            // to whatever else is listening there.
                     let port = listener.local_addr()?.port();
                     let download_dir = app.path().download_dir()?.join("Clutch");
+                    // The torrent list, kept between sessions.
+                    let saved = app.path().app_data_dir()?.join("session");
                     let session = tauri::async_runtime::block_on(torrents::start_session(
                         download_dir,
+                        Some(saved),
                         port,
                     ))?;
                     app.manage(session);
                 }
                 Err(e) => eprintln!("proxy port unavailable, torrent engine not started: {e}"),
             }
+            let socks_ok = socks.is_ok();
+            let bridge = Arc::new(Mutex::new(slot));
+            // Connect with the last config that worked. The lock is taken here, before any
+            // command can run, so the page's first bridge_status waits for the result.
+            if socks_ok && !settings.config_path.is_empty() {
+                let mut slot = bridge.clone().try_lock_owned().expect("nothing else holds it yet");
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = app.state::<AppState>();
+                    let result =
+                        connect(&state, &mut slot, settings.config_path, settings.forward_port).await;
+                    if let Err(e) = result {
+                        eprintln!("auto-connect failed: {e}");
+                        slot.auto_connect_error = Some(e);
+                    }
+                });
+            }
             app.manage(AppState {
                 settings_path,
                 socks,
-                bridge: Mutex::new(slot),
+                bridge,
             });
             Ok(())
         })
@@ -240,7 +391,11 @@ fn main() {
             stop_bridge,
             bridge_status,
             get_settings,
-            set_proxy_port
+            set_proxy_port,
+            set_theme,
+            add_torrent,
+            list_torrents,
+            remove_torrent
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri app");

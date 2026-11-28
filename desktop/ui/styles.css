@@ -221,6 +221,54 @@ progress::-moz-progress-bar {
   color: var(--on-surface-muted);
 }
 
+/* ---- Settings page ---- */
+.page {
+  padding: 1rem 1.5rem 1.5rem;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.page-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.tabs {
+  display: flex;
+  margin: 1rem 0 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+[role="tab"] {
+  padding: 0.6rem 1.25rem;
+  font: inherit;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--on-surface-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+[role="tab"]:hover {
+  background: var(--hover);
+}
+[role="tab"][aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+[role="tab"]:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+[role="tabpanel"] {
+  max-width: 28rem;
+}
+
 /* ---- Status bar ---- */
 .status-bar {
   display: flex;

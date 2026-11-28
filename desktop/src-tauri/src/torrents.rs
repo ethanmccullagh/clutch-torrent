@@ -8,27 +8,39 @@
 //! off only those, so `add` removes them first (`udp_trackers.rs`).
 
 use librqbit::{
-    AddTorrent, AddTorrentResponse, ConnectionOptions, ManagedTorrent, Session, SessionOptions,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Start the torrent session. `proxy_port`: the bridge's SOCKS5 port on 127.0.0.1, which the app
-/// must hold for as long as the session lives (see `native::refuse_connections`).
-pub async fn start_session(download_dir: PathBuf, proxy_port: u16) -> anyhow::Result<Arc<Session>> {
-    Session::new_with_opts(download_dir, session_options(proxy_port)).await
+/// Start the torrent session. `saved_dir`: where the torrent list is kept between sessions
+/// (None: not kept). `proxy_port`: the bridge's SOCKS5 port on 127.0.0.1, which the app must
+/// hold for as long as the session lives (see `native::refuse_connections`).
+pub async fn start_session(
+    download_dir: PathBuf,
+    saved_dir: Option<PathBuf>,
+    proxy_port: u16,
+) -> anyhow::Result<Arc<Session>> {
+    Session::new_with_opts(download_dir, session_options(saved_dir, proxy_port)).await
 }
 
-/// Add a magnet link or .torrent file. Every torrent must be added through here, so UDP
-/// trackers are removed first.
-#[allow(dead_code)] // no add_torrent command yet; the tests use it
+/// Add a magnet link or .torrent file. Every new torrent must be added through here, so UDP
+/// trackers are removed first. Saved torrents are restored by librqbit without coming through
+/// here, but what it saved is the stripped version: the .torrent bytes (for magnets, built from
+/// the stripped tracker list) and the trackers they list.
 pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
 ) -> anyhow::Result<Arc<ManagedTorrent>> {
     let add = crate::udp_trackers::strip(add)?;
-    match session.add_torrent(add, None).await? {
+    // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
+    // already there; overwrite checks their pieces and resumes instead of failing.
+    let options = AddTorrentOptions {
+        overwrite: true,
+        ..Default::default()
+    };
+    match session.add_torrent(add, Some(options)).await? {
         AddTorrentResponse::Added(_, torrent) | AddTorrentResponse::AlreadyManaged(_, torrent) => {
             Ok(torrent)
         }
@@ -36,7 +48,8 @@ pub async fn add(
     }
 }
 
-fn session_options(proxy_port: u16) -> SessionOptions {
+fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOptions {
+    let fastresume = saved_dir.is_some();
     SessionOptions {
         // ---- Routing through the VPN ----
         // Every outgoing peer connection and HTTP(S) tracker request goes through the proxy.
@@ -68,10 +81,12 @@ fn session_options(proxy_port: u16) -> SessionOptions {
         trackers: HashSet::new(),
 
         // ---- Remembering torrents across restarts ----
-        // Placeholder: `Some(SessionPersistenceConfig::Json { folder: Some(<app data dir>) })`.
-        persistence: None,
+        // The torrent list (session.json plus each .torrent file), restored at startup.
+        persistence: saved_dir.map(|folder| SessionPersistenceConfig::Json {
+            folder: Some(folder),
+        }),
         // Restore progress without rechecking every piece (needs persistence).
-        fastresume: false,
+        fastresume,
 
         // ---- Limits and identity ----
         peer_limit: None,
@@ -130,7 +145,7 @@ mod tests {
     /// torrent (HTTPS tracker only).
     async fn start() -> Env {
         let config = std::env::var("WG_CONFIG_PATH")
-            .unwrap_or_else(|_| "../cachy3-CA-1208.conf".to_string());
+            .unwrap_or_else(|_| "../../cachy3-CA-1208.conf".to_string());
         let socks = native::bind_socks(0).await.unwrap();
         let proxy_port = socks.local_addr().unwrap().port();
         let bridge = native::Bridge::start(&config, None, socks).await.unwrap();
@@ -156,7 +171,7 @@ mod tests {
         // the run until the next one.
         let dir = std::env::temp_dir().join("clutch-test");
         let _ = std::fs::remove_dir_all(&dir);
-        let session = start_session(dir, proxy_port).await.unwrap();
+        let session = start_session(dir, None, proxy_port).await.unwrap();
         let torrent = add(&session, AddTorrent::from_bytes(file)).await.unwrap();
         Env {
             _bridge: bridge,
