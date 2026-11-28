@@ -114,10 +114,14 @@ $("open-add").addEventListener("click", () => {
   $("add-error").textContent = "";
   $("add-dialog").showModal();
 });
-$("open-connection").addEventListener("click", () => $("connection-dialog").showModal());
 
-// ---- Settings ----
+// ---- Settings page: replaces the torrent list; every change applies right away ----
 let savedProxyPort;
+function showSettings(open) {
+  $("settings-view").hidden = !open;
+  $("torrents-view").hidden = open;
+  (open ? $("tab-general") : $("open-settings")).focus();
+}
 $("open-settings").addEventListener("click", async () => {
   document.querySelector(`input[name="theme"][value="${currentTheme()}"]`).checked = true;
   $("settings-error").textContent = "";
@@ -127,26 +131,53 @@ $("open-settings").addEventListener("click", async () => {
   $("proxy-port-active").textContent = settings.activeProxyPort
     ? `In use now: ${settings.activeProxyPort}.`
     : "No port is in use now, so the torrent engine is off.";
-  $("settings-dialog").showModal();
+  selectTab($("tab-general"));
+  showSettings(true);
 });
-// "Done": the theme is already applied; save the proxy port if it changed.
-$("settings-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const port = Number($("proxy-port").value);
-  if (port !== savedProxyPort) {
-    try {
-      await invoke("set_proxy_port", { port });
-      notify(`Proxy port ${port} saved. Restart Clutch to use it.`);
-    } catch (error) {
-      $("settings-error").textContent = String(error);
-      return;
-    }
+$("close-settings").addEventListener("click", () => showSettings(false));
+
+// Tabs (ARIA tabs pattern): click, or Left/Right to move between them.
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function selectTab(tab) {
+  for (const t of tabs) {
+    const selected = t === tab;
+    t.setAttribute("aria-selected", selected);
+    t.tabIndex = selected ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !selected;
   }
-  $("settings-dialog").close();
-});
-for (const radio of document.querySelectorAll('input[name="theme"]')) {
-  radio.addEventListener("change", () => setTheme(radio.value)); // applies right away
 }
+for (const tab of tabs) {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+}
+
+for (const radio of document.querySelectorAll('input[name="theme"]')) {
+  radio.addEventListener("change", () => setTheme(radio.value));
+}
+// Saved when the field is committed (Enter or leaving it).
+$("proxy-port").addEventListener("change", async () => {
+  const input = $("proxy-port");
+  $("settings-error").textContent = "";
+  if (!input.checkValidity()) {
+    $("settings-error").textContent = input.validationMessage;
+    return;
+  }
+  const port = Number(input.value);
+  if (port === savedProxyPort) return;
+  try {
+    await invoke("set_proxy_port", { port });
+    savedProxyPort = port;
+    notify(`Proxy port ${port} saved. Restart Clutch to use it.`);
+  } catch (error) {
+    $("settings-error").textContent = String(error);
+  }
+});
 
 $("add-form").addEventListener("submit", async (event) => {
   const magnet = $("magnet").value.trim();
@@ -225,14 +256,18 @@ $("stop").addEventListener("click", () => callBridge("stop_bridge"));
 
 refreshTorrents();
 setInterval(refreshTorrents, 1000);
-// Fill the Connection dialog with the values from the last successful connect.
+// Fill the VPN tab with the values from the last successful connect.
 invoke("get_settings").then((settings) => {
   $("config-path").value = settings.configPath;
   $("forward-port").value = settings.forwardPort ?? "";
 });
+// Waits until the startup auto-connect has finished.
 invoke("bridge_status").then((status) => {
   showStatus(status);
   if (status.proxyError) {
     notify(`The torrent engine is off: ${status.proxyError}. Choose another proxy port in Settings, then restart Clutch.`);
+  }
+  if (status.autoConnectError) {
+    notify(`Couldn't connect the VPN: ${status.autoConnectError}. Check the VPN tab in Settings.`);
   }
 });

@@ -4,6 +4,8 @@ A userspace WireGuard client that exposes the tunnel as a local SOCKS5 proxy. No
 
 ## How it works
 
+The bridge is the `native` crate in `bridge/` (code in `bridge/src/`).
+
 ```
 app ──SOCKS5──> socks5.rs ──ProxyMessage──> event_driven_engine (smoltcp) ──IP packets──> boringthreads.rs (boringtun) ──UDP──> WireGuard peer
 ```
@@ -29,7 +31,7 @@ cargo run -- path/to/wireguard.conf --forward 6881
 
 ## Desktop app: Clutch
 
-Clutch is a Tauri app in `src-tauri/` with a plain HTML/JS frontend in `ui/` (no npm build step): the base of a torrent client. It has a single torrent list, a settings dialog with a light/dark theme, an add-torrent dialog (magnet link or .torrent file), and a connection dialog that starts and stops the bridge with optional port forwarding; the status bar shows the VPN state, proxy address and announced port. There is no torrent engine yet, so the torrent list and add dialog don't do anything. Clutch keeps its proxy port (Settings, default 1080) reserved for as long as it runs, so no other program can take it, and refuses connections on it while the VPN is disconnected instead of letting them go direct.
+Clutch is a Tauri app in `desktop/src-tauri/` with a plain HTML/JS frontend in `desktop/ui/` (no npm build step): the base of a torrent client. It has a single torrent list, an add-torrent dialog (magnet link or .torrent file), and a settings page with two tabs: General (light/dark theme, proxy port) and VPN (starts and stops the bridge, with optional port forwarding); the status bar shows the VPN state, proxy address and announced port. There is no torrent engine yet, so the torrent list and add dialog don't do anything. Clutch keeps its proxy port (Settings, default 1080) reserved for as long as it runs, so no other program can take it, and refuses connections on it while the VPN is disconnected instead of letting them go direct.
 
 ```sh
 cargo tauri dev      # run it (needs tauri-cli: cargo install tauri-cli)
@@ -42,7 +44,7 @@ On Linux, the taskbar icon comes from an installed desktop entry, not from the a
 scripts/install-desktop-entry.sh          # entry runs target/debug/clutch; pass another path to change
 ```
 
-The app icons in `src-tauri/icons/` are generated from the logo, `ui/icons/clutch-logo.svg`; after changing it, run `cargo tauri icon ../ui/icons/clutch-logo.svg` from `src-tauri/` (and delete the `android/` and `ios/` folders it also creates).
+The app icons in `desktop/src-tauri/icons/` are generated from the logo, `desktop/ui/icons/clutch-logo.svg`; after changing it, run `cargo tauri icon ../ui/icons/clutch-logo.svg` from `desktop/src-tauri/` (and delete the `android/` and `ios/` folders it also creates).
 
 ## Tests
 

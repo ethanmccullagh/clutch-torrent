@@ -37,7 +37,7 @@ async fn lock_tunnel() -> MutexGuard<'static, ()> {
 
 fn load_config() -> Ini {
     let path =
-        std::env::var("WG_CONFIG_PATH").unwrap_or_else(|_| "cachy3-CA-1208.conf".to_string());
+        std::env::var("WG_CONFIG_PATH").unwrap_or_else(|_| "../cachy3-CA-1208.conf".to_string());
     Ini::load_from_file(path).expect("Failed to load WG config for testing")
 }
 

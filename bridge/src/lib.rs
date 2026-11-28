@@ -1,4 +1,4 @@
-//! The bridge as a library, used by the CLI (`main.rs`) and the Tauri app (`src-tauri/`).
+//! The bridge as a library, used by the CLI (`main.rs`) and the Tauri app (`desktop/src-tauri/`).
 //! `Bridge::start` runs the tunnel, engine, SOCKS5 server and optional port forwarding;
 //! dropping the `Bridge` stops them all.
 //!
