@@ -1,0 +1,4 @@
+[submodule "vendor/rqbit"]
+	path = vendor/rqbit
+	url = git@github.com:ethanmccullagh/rqbit.git
+	branch = socks5-udp-trackers

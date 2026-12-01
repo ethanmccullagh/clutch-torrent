@@ -54,6 +54,42 @@ cargo test
 
 Tests read the WireGuard config from `$WG_CONFIG_PATH`, falling back to `cachy3-CA-1208.conf` in the repo root, and need network access. They share one tunnel and run one at a time, because parallel WireGuard sessions with the same key break each other.
 
+## librqbit submodule
+
+Clutch builds librqbit from `vendor/rqbit`, a git submodule (a fork of [rqbit](https://github.com/ikatson/rqbit) carrying the SOCKS5 UDP changes that send UDP trackers and the DHT through the VPN). The root `Cargo.toml` points Cargo at it with `[patch.crates-io]`. This repo stores only which rqbit commit to use, not its files.
+
+Clone with the submodule:
+
+```sh
+git clone --recursive <clutch-url>
+# or, in an existing clone:
+git submodule update --init
+```
+
+To commit a change to librqbit, commit and push it in the submodule first, then record the new commit here:
+
+```sh
+cd vendor/rqbit
+git switch socks5-udp-trackers   # the submodule is often on a detached commit; commit on the branch
+git add -A && git commit -m "..."
+git push
+
+cd ../..
+git add vendor/rqbit             # records the new rqbit commit
+git commit -m "Update librqbit"
+git push
+```
+
+Push the submodule before this repo: a recorded commit that only exists on your machine can't be fetched by anyone else. Optional settings that help:
+
+```sh
+git config push.recurseSubmodules check   # refuse to push if the submodule commit isn't pushed
+git config submodule.recurse true         # pull/checkout also update vendor/rqbit
+git config status.submoduleSummary true   # git status lists the rqbit commits that changed
+```
+
+`git status` shows `vendor/rqbit (modified content)` for uncommitted edits inside it (not recorded by a commit here) and `vendor/rqbit (new commits)` when it's on a different commit than the one recorded.
+
 ## Status
 
 Work in progress. The tunnel works, and TCP, UDP, ICMP and NAT-PMP have been tested through the engine. The SOCKS5 server supports CONNECT and UDP ASSOCIATE (so DHT, uTP and UDP trackers work); and `--forward` accepts incoming connections through a NAT-PMP port mapping.

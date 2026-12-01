@@ -11,7 +11,6 @@ tauri.workspace = true
 serde = { workspace = true, features = ["derive"] }
 native = { path = "../../bridge" }
 librqbit.workspace = true
-mtorrent.workspace = true
 anyhow.workspace = true
 url.workspace = true
 tokio = { workspace = true, features = ["net"] }
