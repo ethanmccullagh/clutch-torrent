@@ -1,14 +1,18 @@
 //! The torrent engine: librqbit, with its traffic sent through the bridge's SOCKS5 proxy.
 //!
-//! librqbit can proxy only TCP: peer connections and HTTP(S) tracker requests. Everything that
-//! would use UDP or multicast from the real IP is off: DHT, local service discovery, and the
-//! listener (which also brings uTP and UPnP).
+//! Peer connections and HTTP(S) trackers go through the proxy over TCP; UDP trackers and the DHT
+//! go through it with SOCKS5 UDP ASSOCIATE. That needs the librqbit fork in `vendor/rqbit` (PR
+//! #747): librqbit from crates.io would send UDP trackers and the DHT from the real IP. The
+//! `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
 //!
-//! UDP trackers: librqbit announces to `udp://` trackers directly, and there's no option to turn
-//! off only those, so `add` removes them first (`udp_trackers.rs`).
+//! Still off, since they'd use the real IP or only reach the local network: local service
+//! discovery and the listener (which also brings uTP and UPnP).
 
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
+    ManagedTorrent, Session,
+    SessionOptions, SessionPersistenceConfig,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -25,15 +29,12 @@ pub async fn start_session(
     Session::new_with_opts(download_dir, session_options(saved_dir, proxy_port)).await
 }
 
-/// Add a magnet link or .torrent file. Every new torrent must be added through here, so UDP
-/// trackers are removed first. Saved torrents are restored by librqbit without coming through
-/// here, but what it saved is the stripped version: the .torrent bytes (for magnets, built from
-/// the stripped tracker list) and the trackers they list.
+/// Add a magnet link or .torrent file.
 pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
 ) -> anyhow::Result<Arc<ManagedTorrent>> {
-    let add = crate::udp_trackers::strip(add)?;
+    // let add = crate::udp_trackers::strip(add)?;
     // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
     // already there; overwrite checks their pieces and resumes instead of failing.
     let options = AddTorrentOptions {
@@ -52,8 +53,9 @@ fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOption
     let fastresume = saved_dir.is_some();
     SessionOptions {
         // ---- Routing through the VPN ----
-        // Every outgoing peer connection and HTTP(S) tracker request goes through the proxy.
-        // socks5h sends tracker hostnames to the bridge, so DNS is resolved inside the tunnel.
+        // Every outgoing peer connection and tracker request goes through the proxy, and the DHT
+        // with it. socks5h sends hostnames (trackers, DHT bootstrap nodes) to the bridge, so DNS
+        // is resolved inside the tunnel.
         connect: Some(ConnectionOptions {
             proxy_url: Some(format!("socks5h://127.0.0.1:{proxy_port}")),
             ..Default::default()
@@ -64,9 +66,17 @@ fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOption
         // tunnel runs in user space), so this stays unset.
         bind_device_name: None,
 
-        // ---- Off: these open their own sockets, outside the proxy ----
-        // DHT: UDP from the real IP.
-        dht: None,
+        // DHT: through the proxy like the peers (SOCKS5 UDP ASSOCIATE). Its routing table is
+        // saved next to the torrent list; the default would be an rqbit folder outside the app.
+        dht: Some(DhtSessionConfig {
+            persistence: saved_dir.as_ref().map(|dir| DhtPersistenceConfig {
+                config_filename: Some(dir.join("dht.json")),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+
+        // ---- Off: these use the real IP or only reach the local network ----
         // Local service discovery: multicast on the local network.
         disable_local_service_discovery: true,
         // No listener, so no incoming connections, uTP or UPnP. With port forwarding, this
@@ -75,9 +85,9 @@ fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOption
         listen: None,
 
         // ---- Trackers ----
-        // HTTP(S) trackers go through the proxy; UDP trackers don't, so `add` removes them.
+        // HTTP(S) and UDP trackers, all through the proxy.
         disable_trackers: false,
-        // Extra trackers added to every torrent; they must be HTTP(S) too.
+        // Extra trackers added to every torrent.
         trackers: HashSet::new(),
 
         // ---- Remembering torrents across restarts ----
@@ -130,6 +140,10 @@ mod tests {
         torrent: Arc<ManagedTorrent>,
         /// The WireGuard server, `ip:port`.
         endpoint: String,
+        /// The bridge's SOCKS5 port.
+        proxy_port: u16,
+        /// Ubuntu's .torrent file, as downloaded.
+        file: Vec<u8>,
     }
 
     /// The shared environment and the lock that keeps tests one at a time.
@@ -167,17 +181,18 @@ mod tests {
             .expect("no server ISO torrent in Ubuntu's listing");
         let file = curl(&format!("{base}{name}"));
 
-        // Fixed path, cleared here: the shared session is never stopped, so the files outlive
-        // the run until the next one.
-        let dir = std::env::temp_dir().join("clutch-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        let session = start_session(dir, None, proxy_port).await.unwrap();
-        let torrent = add(&session, AddTorrent::from_bytes(file)).await.unwrap();
+        // DHT off: the tracker tests count on trackers being the only source of peers.
+        let session = test_session("clutch-test", proxy_port, false).await;
+        let torrent = add(&session, AddTorrent::from_bytes(file.clone()))
+            .await
+            .unwrap();
         Env {
             _bridge: bridge,
             _session: session,
             torrent,
             endpoint,
+            proxy_port,
+            file,
         }
     }
 
@@ -188,14 +203,110 @@ mod tests {
             secs: u64,
             done: impl Fn(&librqbit::TorrentStats) -> bool,
         ) -> bool {
-            for _ in 0..secs {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                if done(&self.torrent.stats()) {
-                    return true;
-                }
-            }
-            false
+            wait_for(&self.torrent, secs, done).await
         }
+    }
+
+    async fn wait_for(
+        torrent: &ManagedTorrent,
+        secs: u64,
+        done: impl Fn(&librqbit::TorrentStats) -> bool,
+    ) -> bool {
+        for _ in 0..secs {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if done(&torrent.stats()) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn peers_seen(stats: &librqbit::TorrentStats) -> u32 {
+        stats
+            .live
+            .as_ref()
+            .map_or(0, |l| l.snapshot.peer_stats.seen)
+    }
+
+    /// Public UDP trackers that track any info hash. Several, in case one is down.
+    const UDP_TRACKERS: [&str; 3] = [
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+    ];
+
+    /// `file` with its trackers replaced by `UDP_TRACKERS` (same info dict, so same info hash).
+    fn udp_only(file: &[u8]) -> Vec<u8> {
+        let parsed = librqbit::torrent_from_bytes(file).unwrap();
+        // Bencode: keys in sorted order, "announce-list" < "info"; one tracker per tier.
+        let mut out = b"d13:announce-listl".to_vec();
+        for tracker in UDP_TRACKERS {
+            out.extend_from_slice(format!("l{}:{}e", tracker.len(), tracker).as_bytes());
+        }
+        out.extend_from_slice(b"e4:info");
+        out.extend_from_slice(parsed.info.raw_bytes.0);
+        out.push(b'e');
+        out
+    }
+
+    /// A session with the app's options (nothing saved) through `proxy_port`, downloading to a
+    /// fixed temp dir that's cleared first: sessions are never stopped, so files outlive a run.
+    async fn test_session(dir_name: &str, proxy_port: u16, dht: bool) -> Arc<Session> {
+        let dir = std::env::temp_dir().join(dir_name);
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut options = session_options(None, proxy_port);
+        if !dht {
+            options.dht = None;
+        }
+        Session::new_with_opts(dir, options).await.unwrap()
+    }
+
+    /// A new session through `proxy_port` (DHT off) with Ubuntu's torrent, announced only to
+    /// UDP trackers.
+    async fn udp_only_session(
+        env: &Env,
+        name: &str,
+        proxy_port: u16,
+    ) -> (Arc<Session>, Arc<ManagedTorrent>) {
+        let session = test_session(name, proxy_port, false).await;
+        let options = AddTorrentOptions {
+            overwrite: true,
+            ..Default::default()
+        };
+        let added = session
+            .add_torrent(AddTorrent::from_bytes(udp_only(&env.file)), Some(options))
+            .await
+            .unwrap();
+        let torrent = added.into_handle().expect("torrent was only listed");
+        (session, torrent)
+    }
+
+    /// With DHT off and no HTTP trackers, peers can only come from a UDP tracker, reached
+    /// through the bridge's SOCKS5 UDP ASSOCIATE.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn udp_tracker_finds_peers_through_vpn() {
+        let (_guard, env) = env().await;
+        let (_session, torrent) = udp_only_session(env, "clutch-test-udp", env.proxy_port).await;
+        let found = wait_for(&torrent, 60, |s| peers_seen(s) > 0).await;
+        assert!(found, "no peers from any UDP tracker within 60 s");
+        println!("{} peers from UDP trackers", peers_seen(&torrent.stats()));
+    }
+
+    /// The same session pointed at a port where only the kill switch listens (accepts and
+    /// closes every connection, as while the VPN is off) must learn no peers: anything sent
+    /// around the proxy would get some within seconds.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn udp_tracker_fails_closed_without_vpn() {
+        let (_guard, env) = env().await;
+        let refuser = native::bind_socks(0).await.unwrap();
+        let port = refuser.local_addr().unwrap().port();
+        let _refusing = tokio::spawn(native::refuse_connections(refuser));
+        let (_session, torrent) = udp_only_session(env, "clutch-test-udp-closed", port).await;
+        let leaked = wait_for(&torrent, 30, |s| peers_seen(s) > 0).await;
+        assert!(
+            !leaked,
+            "peers found with the proxy refusing: traffic went around it"
+        );
     }
 
     /// The HTTPS tracker answers through the VPN: with DHT off, every peer the torrent knows
@@ -268,6 +379,71 @@ mod tests {
             "{} sockets checked, {} peers through the proxy",
             ours.len(),
             socks
+        );
+    }
+
+    /// Ubuntu's torrent as a magnet link with no trackers: only the DHT can find its peers.
+    fn trackerless_magnet(env: &Env) -> String {
+        let hash = librqbit::torrent_from_bytes(&env.file).unwrap().info_hash;
+        format!("magnet:?xt=urn:btih:{}", hash.as_string())
+    }
+
+    /// The VPN's exit address, asked of Cloudflare through the bridge.
+    fn vpn_exit_ip(proxy_port: u16) -> std::net::Ipv4Addr {
+        let proxy = format!("socks5h://127.0.0.1:{proxy_port}");
+        let out = std::process::Command::new("curl")
+            .args(["-sf", "-x", &proxy, "https://cloudflare.com/cdn-cgi/trace"])
+            .output()
+            .unwrap();
+        let trace = String::from_utf8(out.stdout).unwrap();
+        let ip = trace.lines().find_map(|l| l.strip_prefix("ip="));
+        ip.expect("no ip= in Cloudflare's trace").parse().unwrap()
+    }
+
+    /// A magnet link with no trackers resolves through the DHT, and the DHT nodes see the VPN's
+    /// exit address (BEP 42), not the real one.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dht_finds_peers_through_vpn() {
+        let (_guard, env) = env().await;
+        let session = test_session("clutch-test-dht", env.proxy_port, true).await;
+        let magnet = AddTorrent::from_url(trackerless_magnet(env));
+        let added = tokio::time::timeout(Duration::from_secs(180), add(&session, magnet)).await;
+        let dht = session.get_dht().expect("DHT not running");
+        let nodes = dht.stats().routing_table_size;
+        added
+            .unwrap_or_else(|_| panic!("no metadata through the DHT within 180 s ({nodes} nodes)"))
+            .unwrap();
+
+        // Nodes report the address they see once enough of them agree.
+        let mut seen_as = None;
+        for _ in 0..60 {
+            seen_as = dht.stats().external_ip_v4;
+            if seen_as.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        let seen_as = seen_as.expect("DHT nodes never reported our address within 60 s");
+        assert_eq!(seen_as, vpn_exit_ip(env.proxy_port), "DHT nodes see a non-VPN address");
+        println!("DHT: {nodes} nodes, seen as {seen_as}");
+    }
+
+    /// The same with only the kill switch on the proxy port: no DHT node may ever answer.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dht_fails_closed_without_vpn() {
+        let (_guard, env) = env().await;
+        let refuser = native::bind_socks(0).await.unwrap();
+        let port = refuser.local_addr().unwrap().port();
+        let _refusing = tokio::spawn(native::refuse_connections(refuser));
+        let session = test_session("clutch-test-dht-closed", port, true).await;
+        let magnet = AddTorrent::from_url(trackerless_magnet(env));
+        let added = tokio::time::timeout(Duration::from_secs(30), add(&session, magnet)).await;
+        let stats = session.get_dht().expect("DHT not running").stats();
+        assert!(added.is_err(), "metadata found with the proxy refusing");
+        assert_eq!(
+            (stats.routing_table_size, stats.external_ip_v4),
+            (0, None),
+            "DHT nodes answered with the proxy refusing: traffic went around it"
         );
     }
 }
