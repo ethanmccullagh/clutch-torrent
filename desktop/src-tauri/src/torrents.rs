@@ -5,28 +5,88 @@
 //! #747): librqbit from crates.io would send UDP trackers and the DHT from the real IP. The
 //! `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
 //!
+//! Incoming peers: with port forwarding, the bridge relays connections to Proton's public port to
+//! 127.0.0.1:<that port>, where the session listens (TCP only) and which it announces. librqbit
+//! fixes the announced port when the session starts, so a new port restarts the session
+//! (`Engine::use_port`).
+//!
 //! Still off, since they'd use the real IP or only reach the local network: local service
-//! discovery and the listener (which also brings uTP and UPnP).
+//! discovery, uTP and UPnP.
 
 use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
-    ManagedTorrent, Session,
-    SessionOptions, SessionPersistenceConfig,
+    ListenerMode, ListenerOptions, ManagedTorrent, Session, SessionOptions,
+    SessionPersistenceConfig,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use tokio::sync::Mutex;
 
-/// Start the torrent session. `saved_dir`: where the torrent list is kept between sessions
-/// (None: not kept). `proxy_port`: the bridge's SOCKS5 port on 127.0.0.1, which the app must
-/// hold for as long as the session lives (see `native::refuse_connections`).
-pub async fn start_session(
+/// The torrent session, replaced when the forwarded port changes.
+pub struct Engine {
+    session: Mutex<Arc<Session>>,
     download_dir: PathBuf,
     saved_dir: Option<PathBuf>,
     proxy_port: u16,
-) -> anyhow::Result<Arc<Session>> {
-    Session::new_with_opts(download_dir, session_options(saved_dir, proxy_port)).await
+}
+
+impl Engine {
+    /// Start the torrent session. `saved_dir`: where the torrent list is kept between sessions
+    /// (None: not kept). `proxy_port`: the bridge's SOCKS5 port on 127.0.0.1, which the app must
+    /// hold for as long as the session lives (see `native::refuse_connections`). `port`: the
+    /// forwarded port to listen on and announce, if known.
+    pub async fn start(
+        download_dir: PathBuf,
+        saved_dir: Option<PathBuf>,
+        proxy_port: u16,
+        port: Option<u16>,
+    ) -> anyhow::Result<Self> {
+        let engine = Self {
+            session: Mutex::new(
+                Session::new_with_opts(
+                    download_dir.clone(),
+                    session_options(saved_dir.clone(), proxy_port, None),
+                )
+                .await?,
+            ),
+            download_dir,
+            saved_dir,
+            proxy_port,
+        };
+        if let Some(port) = port {
+            // Created without a listener first, so the engine runs even if this fails.
+            if let Err(e) = engine.use_port(port).await {
+                eprintln!("{e:#}");
+            }
+        }
+        Ok(engine)
+    }
+
+    pub async fn session(&self) -> Arc<Session> {
+        self.session.lock().await.clone()
+    }
+
+    /// Listen on 127.0.0.1:`port` and announce it: restarts the session unless it already does.
+    /// Torrents resume where they were (stopping doesn't save them as paused). If the port can't
+    /// be bound, the session runs without a listener and the error is returned.
+    pub async fn use_port(&self, port: u16) -> anyhow::Result<()> {
+        let mut session = self.session.lock().await;
+        if session.announce_port() == Some(port) {
+            return Ok(());
+        }
+        session.stop().await;
+        let options = |port| session_options(self.saved_dir.clone(), self.proxy_port, port);
+        match Session::new_with_opts(self.download_dir.clone(), options(Some(port))).await {
+            Ok(new) => *session = new,
+            Err(e) => {
+                *session = Session::new_with_opts(self.download_dir.clone(), options(None)).await?;
+                return Err(e.context(format!("can't listen for peers on 127.0.0.1:{port}")));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Add a magnet link or .torrent file.
@@ -49,7 +109,11 @@ pub async fn add(
     }
 }
 
-fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOptions {
+fn session_options(
+    saved_dir: Option<PathBuf>,
+    proxy_port: u16,
+    forwarded_port: Option<u16>,
+) -> SessionOptions {
     let fastresume = saved_dir.is_some();
     SessionOptions {
         // ---- Routing through the VPN ----
@@ -79,10 +143,18 @@ fn session_options(saved_dir: Option<PathBuf>, proxy_port: u16) -> SessionOption
         // ---- Off: these use the real IP or only reach the local network ----
         // Local service discovery: multicast on the local network.
         disable_local_service_discovery: true,
-        // No listener, so no incoming connections, uTP or UPnP. With port forwarding, this
-        // would listen on 127.0.0.1:<forward port> and announce the public port
-        // (`ListenerOptions::announce_port`).
-        listen: None,
+        // Incoming peers, only with port forwarding: the bridge relays them to this port on
+        // 127.0.0.1. Loopback only (never the real IP), TCP only (incoming UDP isn't relayed to
+        // the listener), and UPnP off (it would open a port on the real router).
+        listen: forwarded_port.map(|port| ListenerOptions {
+            mode: ListenerMode::TcpOnly,
+            listen_addr: ([127, 0, 0, 1], port).into(),
+            enable_upnp_port_forwarding: false,
+            // librqbit doesn't announce a loopback listener's port unless told to.
+            announce_port: Some(port),
+            ipv4_only: true,
+            ..Default::default()
+        }),
 
         // ---- Trackers ----
         // HTTP(S) and UDP trackers, all through the proxy.
@@ -162,7 +234,7 @@ mod tests {
             .unwrap_or_else(|_| "../../cachy3-CA-1208.conf".to_string());
         let socks = native::bind_socks(0).await.unwrap();
         let proxy_port = socks.local_addr().unwrap().port();
-        let bridge = native::Bridge::start(&config, None, socks).await.unwrap();
+        let bridge = native::Bridge::start(&config, false, socks).await.unwrap();
         let endpoint = ini::Ini::load_from_file(&config).unwrap()["Peer"]["Endpoint"].to_string();
 
         let base = "https://releases.ubuntu.com/24.04/";
@@ -254,7 +326,7 @@ mod tests {
     async fn test_session(dir_name: &str, proxy_port: u16, dht: bool) -> Arc<Session> {
         let dir = std::env::temp_dir().join(dir_name);
         let _ = std::fs::remove_dir_all(&dir);
-        let mut options = session_options(None, proxy_port);
+        let mut options = session_options(None, proxy_port, None);
         if !dht {
             options.dht = None;
         }
@@ -279,6 +351,50 @@ mod tests {
             .unwrap();
         let torrent = added.into_handle().expect("torrent was only listed");
         (session, torrent)
+    }
+
+    /// A new forwarded port restarts the session: it then listens on 127.0.0.1:<port>, announces
+    /// that port, and still has its torrents, not paused. The same port again changes nothing.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn engine_restarts_on_new_port() {
+        let (_guard, env) = env().await;
+        let dir = std::env::temp_dir().join("clutch-test-engine");
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = Engine::start(
+            dir.join("downloads"),
+            Some(dir.join("saved")),
+            env.proxy_port,
+            None,
+        )
+        .await
+        .unwrap();
+        add(
+            &engine.session().await,
+            AddTorrent::from_bytes(env.file.clone()),
+        )
+        .await
+        .unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+
+        engine.use_port(port).await.unwrap();
+        let session = engine.session().await;
+        assert_eq!(session.announce_port(), Some(port));
+        tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .expect("the restarted session isn't listening");
+        let paused = session.with_torrents(|t| t.map(|(_, t)| t.is_paused()).collect::<Vec<_>>());
+        assert_eq!(paused, [false], "the torrent didn't come back running");
+
+        engine.use_port(port).await.unwrap();
+        assert!(
+            Arc::ptr_eq(&session, &engine.session().await),
+            "restarted for the same port"
+        );
+        session.stop().await;
     }
 
     /// With DHT off and no HTTP trackers, peers can only come from a UDP tracker, reached
@@ -424,7 +540,11 @@ mod tests {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         let seen_as = seen_as.expect("DHT nodes never reported our address within 60 s");
-        assert_eq!(seen_as, vpn_exit_ip(env.proxy_port), "DHT nodes see a non-VPN address");
+        assert_eq!(
+            seen_as,
+            vpn_exit_ip(env.proxy_port),
+            "DHT nodes see a non-VPN address"
+        );
         println!("DHT: {nodes} nodes, seen as {seen_as}");
     }
 

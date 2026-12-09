@@ -43,7 +43,7 @@ fn load_config() -> Ini {
 
 /// The shared SOCKS5 server's port-forwarded port: its first UDP association binds it. The
 /// port-forwarding test also forwards incoming TCP to 127.0.0.1 on this port.
-const INBOUND_PORT: u16 = 46881;
+const INBOUND_PORT: u16 = crate::port_forward::TUNNEL_PORT;
 
 /// The shared tunnel, engine and SOCKS5 server.
 struct TestEnv {

@@ -6,16 +6,24 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 /// Real inbound traffic: this machine connects to the VPN's public address from its own network
 /// (outside the tunnel), and the traffic must come in through the port mapping.
 /// Runs before the socks5 tests (name order), so the UDP association below is the first and binds
-/// INBOUND_PORT.
+/// INBOUND_PORT. Needs the public port Proton gives free on this machine.
 #[tokio::test]
 async fn inbound_tcp_and_udp() {
     let _tunnel = lock_tunnel().await;
     let control = start_test_environment().await;
-    let client_listener = tokio::net::TcpListener::bind(("127.0.0.1", INBOUND_PORT))
+    let mut forwarding = start_port_forward(control);
+    let granted = forwarding.wait_for(|f| f.is_ok());
+    let mapping = *tokio::time::timeout(Duration::from_secs(60), granted)
         .await
-        .expect("INBOUND_PORT is taken on this machine");
-    let mapping = start_port_forward(control, INBOUND_PORT).await.unwrap();
+        .expect("no port mapping within 60 s")
+        .unwrap()
+        .as_ref()
+        .unwrap();
     println!("mapping: {mapping}");
+    // The client listens on the public port, as the forwarded connections go there.
+    let client_listener = tokio::net::TcpListener::bind(("127.0.0.1", mapping.tcp_port))
+        .await
+        .expect("the public port is taken on this machine");
 
     // TCP: the client's listener gets the connection and its reply goes back out.
     let target = std::net::SocketAddr::from((mapping.public_ip, mapping.tcp_port));

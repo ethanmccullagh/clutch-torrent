@@ -368,7 +368,8 @@ label.choice {
   color: var(--on-surface);
   cursor: pointer;
 }
-input[type="radio"] {
+input[type="radio"],
+input[type="checkbox"] {
   width: auto;
   accent-color: var(--primary);
 }

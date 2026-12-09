@@ -1,8 +1,10 @@
-//! Incoming connections: maps a port on the VPN server with NAT-PMP, keeps the mapping alive, and
-//! forwards incoming TCP connections to the client's listen port on 127.0.0.1. Incoming UDP is
-//! delivered through the SOCKS5 UDP association bound to the same port (see `socks5.rs`).
+//! Incoming connections: asks the VPN server for a port with NAT-PMP (what `natpmpc` does),
+//! keeps the mapping alive, and forwards incoming TCP connections to 127.0.0.1:<public port>,
+//! where the torrent client listens. Incoming UDP is delivered through the SOCKS5 UDP association
+//! bound to `TUNNEL_PORT` (see `socks5.rs`).
 //!
-//! The tunnel-side port is the client's own listen port number, so one number configures both.
+//! The server picks the public port (Proton: one per key, kept across reconnects) and sends
+//! incoming traffic to the internal port we asked for, `TUNNEL_PORT`, inside the tunnel.
 
 use crate::schema::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
 use crate::socks5::relay;
@@ -13,10 +15,14 @@ use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::net::Ipv4Addr;
 use std::time::Duration;
 use tokio::net::TcpStream;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// Listening sockets kept ready; each accepts one connection, then is replaced.
 const LISTENERS: usize = 8;
+
+/// The internal port asked for: incoming traffic arrives on it inside the tunnel. Fixed, so the
+/// server keeps giving the same public port. Below the engine's ephemeral range, so no clash.
+pub const TUNNEL_PORT: u16 = 46881;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Mapping {
@@ -27,47 +33,79 @@ pub struct Mapping {
     pub lifetime: u32,
 }
 
-/// Map `port` (TCP and UDP) on the VPN server and forward incoming TCP connections to
-/// 127.0.0.1:`port`. Returns the first mapping; renewal and accepting continue in the background
-/// until the engine stops. Peers must be told the mapping's public ports, not `port`.
-pub async fn start_port_forward(
-    proxy_tx: mpsc::Sender<ProxyMessage>,
-    port: u16,
-) -> Result<Mapping> {
-    let mut nat = NatPmp::new(proxy_tx.clone()).await?;
-    let mapping = nat.map(port).await?;
+/// The current mapping, or why there is none (forwarding keeps retrying).
+pub type Forwarding = Result<Mapping, String>;
 
-    tokio::spawn(async move {
-        let mut current = mapping;
-        loop {
-            if nat.proxy_tx.is_closed() {
-                return; // engine stopped
-            }
-            // RFC 6886: renew at half the lifetime.
-            tokio::time::sleep(Duration::from_secs((current.lifetime / 2).max(1).into())).await;
-            match nat.map(port).await {
-                Ok(renewed) => {
-                    if (renewed.public_ip, renewed.tcp_port, renewed.udp_port)
-                        != (current.public_ip, current.tcp_port, current.udp_port)
-                    {
+/// Waits between failed NAT-PMP attempts; the last repeats. Proton's NAT-PMP sometimes doesn't
+/// answer or refuses for a while, e.g. right after connecting.
+const BACKOFF_SECS: [u64; 6] = [1, 2, 4, 8, 15, 30];
+
+/// Ask the VPN server for a port (TCP and UDP) and forward incoming TCP connections to
+/// 127.0.0.1:<public TCP port>, in the background until the engine stops. Never fails: the
+/// returned state is an error until the server grants a port, and follows every change.
+pub fn start_port_forward(proxy_tx: mpsc::Sender<ProxyMessage>) -> watch::Receiver<Forwarding> {
+    let (state_tx, state) = watch::channel(Err("asking the VPN server for a port".to_string()));
+    tokio::spawn(keep_mapping(proxy_tx.clone(), state_tx));
+    for _ in 0..LISTENERS {
+        tokio::spawn(accept_loop(proxy_tx.clone(), state.clone()));
+    }
+    state
+}
+
+/// Map `TUNNEL_PORT` and keep it mapped: renew at half the lifetime (RFC 6886) and retry
+/// failures with backoff. After a failed renewal the mapping stands until its lifetime ends.
+async fn keep_mapping(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Sender<Forwarding>) {
+    let mut nat = match NatPmp::new(proxy_tx.clone()).await {
+        Ok(nat) => nat,
+        Err(e) => {
+            state.send_replace(Err(format!("{e:#}"))); // only when the engine is gone
+            return;
+        }
+    };
+    let mut failures = 0;
+    // When the current mapping lapses unless renewed.
+    let mut expires: Option<tokio::time::Instant> = None;
+    while !proxy_tx.is_closed() {
+        let wait = match nat.map(TUNNEL_PORT).await {
+            Ok(mapping) => {
+                failures = 0;
+                expires = Some(tokio::time::Instant::now() + secs(mapping.lifetime));
+                state.send_if_modified(|current| {
+                    let same = |m: &Mapping| {
+                        (m.public_ip, m.tcp_port, m.udp_port)
+                            == (mapping.public_ip, mapping.tcp_port, mapping.udp_port)
+                    };
+                    let changed = !current.as_ref().is_ok_and(same);
+                    if changed {
                         println!(
-                            "Port mapping changed, update the client's announced port: {renewed}"
+                            "Port mapping: {mapping}. The client must listen on 127.0.0.1:{0} \
+                             and announce port {0}.",
+                            mapping.tcp_port
                         );
                     }
-                    current = renewed;
-                }
-                Err(e) => {
-                    eprintln!("NAT-PMP renewal failed, retrying: {e:#}");
-                    current.lifetime = 10; // retry in 5 s
-                }
+                    *current = Ok(mapping);
+                    changed
+                });
+                secs((mapping.lifetime / 2).max(1))
             }
-        }
-    });
-
-    for _ in 0..LISTENERS {
-        tokio::spawn(accept_loop(proxy_tx.clone(), port));
+            Err(e) => {
+                let e = format!("{e:#}");
+                eprintln!("NAT-PMP failed, retrying: {e}");
+                if expires.is_none_or(|t| tokio::time::Instant::now() >= t) {
+                    expires = None;
+                    state.send_replace(Err(e));
+                }
+                let wait = BACKOFF_SECS[failures.min(BACKOFF_SECS.len() - 1)];
+                failures += 1;
+                Duration::from_secs(wait)
+            }
+        };
+        tokio::time::sleep(wait).await;
     }
-    Ok(mapping)
+}
+
+fn secs(s: u32) -> Duration {
+    Duration::from_secs(s.into())
 }
 
 impl std::fmt::Display for Mapping {
@@ -83,15 +121,16 @@ impl std::fmt::Display for Mapping {
     }
 }
 
-/// Keep one listening socket on `port`; forward each accepted connection to the client.
-async fn accept_loop(proxy_tx: mpsc::Sender<ProxyMessage>, port: u16) {
+/// Keep one listening socket on `TUNNEL_PORT`; forward each accepted connection to the client
+/// on 127.0.0.1:<public TCP port>.
+async fn accept_loop(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Receiver<Forwarding>) {
     loop {
         let (resp, accepted) = oneshot::channel();
         let (read, read_rx) = mpsc::channel::<SocketReadChannel>(100);
         let listen = ProxyMessage::Connect {
             msg: ConnectMessage::TCP {
                 remote: IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0),
-                local_port: port,
+                local_port: TUNNEL_PORT,
                 connect: false,
                 resp,
                 read,
@@ -108,6 +147,9 @@ async fn accept_loop(proxy_tx: mpsc::Sender<ProxyMessage>, port: u16) {
                 continue;
             }
             Err(_) => return, // engine stopped
+        };
+        let Some(port) = state.borrow().as_ref().ok().map(|m| m.tcp_port) else {
+            continue; // the mapping lapsed; dropping read_rx closes the connection
         };
         let proxy_tx = proxy_tx.clone();
         tokio::spawn(async move {

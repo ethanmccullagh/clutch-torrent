@@ -47,8 +47,8 @@ pub fn setup_engine<'a, D: Device>(conf: Ini, device: D) -> (Interface, Tracer<D
 }
 
 /// Printing every packet is slow, so it's opt-in: set `TRACE_PACKETS`. Always on in tests, where
-/// the trace is only shown for failures.
-static TRACE_PACKETS: LazyLock<bool> =
+/// the trace is only shown for failures. Also shows routine socket events (sockets pruned).
+pub(crate) static TRACE_PACKETS: LazyLock<bool> =
     LazyLock::new(|| cfg!(test) || std::env::var_os("TRACE_PACKETS").is_some());
 
 /// The config's DNS server, which is also the VPN gateway.

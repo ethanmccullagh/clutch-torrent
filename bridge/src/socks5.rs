@@ -228,9 +228,21 @@ pub async fn relay(
         Ok::<(), anyhow::Error>(())
     };
 
-    tokio::try_join!(f1, f2)?;
-
-    Ok(())
+    match tokio::try_join!(f1, f2) {
+        // The client hung up (e.g. a torrent client dropping a peer it doesn't want): a normal end.
+        Err(e)
+            if e.downcast_ref::<std::io::Error>().is_some_and(|e| {
+                use std::io::ErrorKind::*;
+                matches!(
+                    e.kind(),
+                    BrokenPipe | ConnectionReset | ConnectionAborted | NotConnected
+                )
+            }) =>
+        {
+            Ok(())
+        }
+        result => result.map(|_| ()),
+    }
 }
 
 /// UDP ASSOCIATE: relay datagrams between a local UDP socket and one engine UDP socket until the
