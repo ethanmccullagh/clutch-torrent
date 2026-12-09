@@ -162,6 +162,16 @@ async fn connect(
             if let Err(e) = settings.save(&state.settings_path) {
                 eprintln!("{e}"); // connected anyway; only the remembered values are lost
             }
+            // The torrent engine starts now, or switches from direct to the VPN. Before the
+            // task below, which may restart it on a newer forwarded port.
+            let forwarded_port = settings.forwarded_port.filter(|_| port_forwarding);
+            let route = torrents::Route::Vpn {
+                proxy_port: socks.local_addr().map_err(|e| e.to_string())?.port(),
+                forwarded_port,
+            };
+            if let Err(e) = app.state::<torrents::Engine>().run(route).await {
+                eprintln!("torrent engine: {e:#}");
+            }
             // After the save above: this task saves settings too.
             if let Some(mapping) = mapping {
                 tauri::async_runtime::spawn(follow_forwarded_port(app.clone(), mapping));
@@ -206,10 +216,15 @@ async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
             eprintln!("{e}"); // only the next start's port is lost
         }
     }
-    if let Some(engine) = app.try_state::<torrents::Engine>() {
-        if let Err(e) = engine.use_port(port).await {
-            eprintln!("{e:#}");
-        }
+    let Some(proxy_port) = socks_port(&state) else {
+        return; // no proxy, so no VPN engine
+    };
+    let route = torrents::Route::Vpn {
+        proxy_port,
+        forwarded_port: Some(port),
+    };
+    if let Err(e) = app.state::<torrents::Engine>().run(route).await {
+        eprintln!("torrent engine: {e:#}");
     }
 }
 
@@ -327,11 +342,11 @@ struct TorrentView {
 }
 
 async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, String> {
-    // Not managed when the proxy port couldn't be bound (see setup).
-    let engine = app
-        .try_state::<torrents::Engine>()
-        .ok_or("torrent engine not running: the proxy port couldn't be bound")?;
-    Ok(engine.session().await)
+    // With a VPN configured, the engine starts once it's connected (see `connect`).
+    app.state::<torrents::Engine>()
+        .session()
+        .await
+        .ok_or_else(|| "The torrent engine starts once the VPN is connected.".into())
 }
 
 #[tauri::command]
@@ -404,25 +419,18 @@ fn main() {
                 .map_err(|e| format!("{e:#}"));
             let mut slot = BridgeSlot::default();
             match &socks {
-                Ok(listener) => {
-                    slot.refuse(listener); // hold the port until the bridge starts
-                                           // Only with a port the app holds: otherwise the engine's traffic could go
-                                           // to whatever else is listening there.
-                    let port = listener.local_addr()?.port();
-                    let download_dir = app.path().download_dir()?.join("Clutch");
-                    // The torrent list, kept between sessions.
-                    let saved = app.path().app_data_dir()?.join("session");
-                    let forwarded = settings.forwarded_port.filter(|_| settings.port_forwarding);
-                    let engine = tauri::async_runtime::block_on(torrents::Engine::start(
-                        download_dir,
-                        Some(saved),
-                        port,
-                        forwarded,
-                    ))?;
-                    app.manage(engine);
-                }
-                Err(e) => eprintln!("proxy port unavailable, torrent engine not started: {e}"),
+                Ok(listener) => slot.refuse(listener), // hold the port until the bridge starts
+                Err(e) => eprintln!("proxy port unavailable, the VPN can't be used: {e}"),
             }
+            // The torrent list is kept between sessions in `saved`. With a VPN configured, the
+            // engine starts once it's connected (`connect`); without one, now, like plain rqbit.
+            let download_dir = app.path().download_dir()?.join("Clutch");
+            let saved = app.path().app_data_dir()?.join("session");
+            let engine = torrents::Engine::new(download_dir, Some(saved));
+            if settings.config_path.is_empty() {
+                tauri::async_runtime::block_on(engine.run(torrents::Route::Direct))?;
+            }
+            app.manage(engine);
             let socks_ok = socks.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
             // Connect with the last config that worked. The lock is taken here, before any

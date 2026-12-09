@@ -1,17 +1,17 @@
-//! The torrent engine: librqbit, with its traffic sent through the bridge's SOCKS5 proxy.
+//! The torrent engine: librqbit. With a VPN configured, its traffic goes through the bridge's
+//! SOCKS5 proxy, and it only starts once the VPN is connected; without one, it runs like plain
+//! rqbit, from the real IP (`Route`).
 //!
-//! Peer connections and HTTP(S) trackers go through the proxy over TCP; UDP trackers and the DHT
-//! go through it with SOCKS5 UDP ASSOCIATE. That needs the librqbit fork in `vendor/rqbit` (PR
-//! #747): librqbit from crates.io would send UDP trackers and the DHT from the real IP. The
-//! `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
+//! Through the VPN, peer connections and HTTP(S) trackers go through the proxy over TCP; UDP
+//! trackers and the DHT go through it with SOCKS5 UDP ASSOCIATE. That needs the librqbit fork in
+//! `vendor/rqbit` (PR #747): librqbit from crates.io would send UDP trackers and the DHT from the
+//! real IP. The `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
 //!
-//! Incoming peers: with port forwarding, the bridge relays connections to Proton's public port to
-//! 127.0.0.1:<that port>, where the session listens (TCP only) and which it announces. librqbit
-//! fixes the announced port when the session starts, so a new port restarts the session
-//! (`Engine::use_port`).
-//!
-//! Still off, since they'd use the real IP or only reach the local network: local service
-//! discovery, uTP and UPnP.
+//! Incoming peers through the VPN: with port forwarding, the bridge relays connections to
+//! Proton's public port to 127.0.0.1:<that port>, where the session listens (TCP only) and which
+//! it announces. librqbit fixes the announced port when the session starts, so a new port
+//! restarts the session (`Engine::run`). Off through the VPN, since they'd use the real IP or
+//! only reach the local network: local service discovery, uTP and UPnP.
 
 use librqbit::dht::DhtPersistenceConfig;
 use librqbit::{
@@ -24,66 +24,81 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-/// The torrent session, replaced when the forwarded port changes.
+/// How the session reaches the network.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Route {
+    /// No VPN configured: like plain rqbit, from the real IP.
+    Direct,
+    /// Through the bridge's SOCKS5 proxy on 127.0.0.1:`proxy_port`, which the app must hold for
+    /// as long as the session lives (see `native::refuse_connections`). `forwarded_port`: listen
+    /// on 127.0.0.1:<port> and announce it.
+    Vpn {
+        proxy_port: u16,
+        forwarded_port: Option<u16>,
+    },
+}
+
+/// The torrent session: not running until started, and replaced when its route changes.
 pub struct Engine {
-    session: Mutex<Arc<Session>>,
+    current: Mutex<Option<(Route, Arc<Session>)>>,
     download_dir: PathBuf,
+    /// Where the torrent list is kept between sessions (None: not kept).
     saved_dir: Option<PathBuf>,
-    proxy_port: u16,
 }
 
 impl Engine {
-    /// Start the torrent session. `saved_dir`: where the torrent list is kept between sessions
-    /// (None: not kept). `proxy_port`: the bridge's SOCKS5 port on 127.0.0.1, which the app must
-    /// hold for as long as the session lives (see `native::refuse_connections`). `port`: the
-    /// forwarded port to listen on and announce, if known.
-    pub async fn start(
-        download_dir: PathBuf,
-        saved_dir: Option<PathBuf>,
-        proxy_port: u16,
-        port: Option<u16>,
-    ) -> anyhow::Result<Self> {
-        let engine = Self {
-            session: Mutex::new(
-                Session::new_with_opts(
-                    download_dir.clone(),
-                    session_options(saved_dir.clone(), proxy_port, None),
-                )
-                .await?,
-            ),
+    /// An engine with no session yet (see `run`).
+    pub fn new(download_dir: PathBuf, saved_dir: Option<PathBuf>) -> Self {
+        Self {
+            current: Mutex::new(None),
             download_dir,
             saved_dir,
-            proxy_port,
-        };
-        if let Some(port) = port {
-            // Created without a listener first, so the engine runs even if this fails.
-            if let Err(e) = engine.use_port(port).await {
-                eprintln!("{e:#}");
-            }
         }
-        Ok(engine)
     }
 
-    pub async fn session(&self) -> Arc<Session> {
-        self.session.lock().await.clone()
+    /// The session, if running.
+    pub async fn session(&self) -> Option<Arc<Session>> {
+        Some(self.current.lock().await.as_ref()?.1.clone())
     }
 
-    /// Listen on 127.0.0.1:`port` and announce it: restarts the session unless it already does.
-    /// Torrents resume where they were (stopping doesn't save them as paused). If the port can't
-    /// be bound, the session runs without a listener and the error is returned.
-    pub async fn use_port(&self, port: u16) -> anyhow::Result<()> {
-        let mut session = self.session.lock().await;
-        if session.announce_port() == Some(port) {
+    /// Run the session on `route`: starts it, or restarts it if it runs on another route. The
+    /// old session is stopped first, so a direct one never runs alongside a VPN one. Torrents
+    /// resume where they were (stopping doesn't save them as paused). If the forwarded port
+    /// can't be bound, the session runs without a listener and the error is returned.
+    pub async fn run(&self, route: Route) -> anyhow::Result<()> {
+        let mut current = self.current.lock().await;
+        if current
+            .as_ref()
+            .is_some_and(|(running, _)| *running == route)
+        {
             return Ok(());
         }
-        session.stop().await;
-        let options = |port| session_options(self.saved_dir.clone(), self.proxy_port, port);
-        match Session::new_with_opts(self.download_dir.clone(), options(Some(port))).await {
-            Ok(new) => *session = new,
-            Err(e) => {
-                *session = Session::new_with_opts(self.download_dir.clone(), options(None)).await?;
+        if let Some((_, old)) = current.take() {
+            old.stop().await;
+        }
+        let open = |route| {
+            Session::new_with_opts(
+                self.download_dir.clone(),
+                session_options(self.saved_dir.clone(), route),
+            )
+        };
+        match (open(route).await, route) {
+            (Ok(session), _) => *current = Some((route, session)),
+            (
+                Err(e),
+                Route::Vpn {
+                    proxy_port,
+                    forwarded_port: Some(port),
+                },
+            ) => {
+                let fallback = Route::Vpn {
+                    proxy_port,
+                    forwarded_port: None,
+                };
+                *current = Some((fallback, open(fallback).await?));
                 return Err(e.context(format!("can't listen for peers on 127.0.0.1:{port}")));
             }
+            (Err(e), _) => return Err(e),
         }
         Ok(())
     }
@@ -109,17 +124,54 @@ pub async fn add(
     }
 }
 
-fn session_options(
-    saved_dir: Option<PathBuf>,
-    proxy_port: u16,
-    forwarded_port: Option<u16>,
-) -> SessionOptions {
+fn session_options(saved_dir: Option<PathBuf>, route: Route) -> SessionOptions {
     let fastresume = saved_dir.is_some();
+    // ---- The same on both routes ----
+    let common = SessionOptions {
+        // DHT routing table saved next to the torrent list; the default would be an rqbit folder
+        // outside the app.
+        dht: Some(DhtSessionConfig {
+            persistence: saved_dir.as_ref().map(|dir| DhtPersistenceConfig {
+                config_filename: Some(dir.join("dht.json")),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        // Trackers on, and no extra trackers added to every torrent.
+        disable_trackers: false,
+        trackers: HashSet::new(),
+        // The torrent list (session.json plus each .torrent file), restored at startup.
+        persistence: saved_dir.map(|folder| SessionPersistenceConfig::Json {
+            folder: Some(folder),
+        }),
+        // Restore progress without rechecking every piece (needs persistence).
+        fastresume,
+        // Not set: limits, identity, block/allow lists, storage, runtime and tracing settings.
+        ..Default::default()
+    };
+
+    let Route::Vpn {
+        proxy_port,
+        forwarded_port,
+    } = route
+    else {
+        // ---- Direct, like plain rqbit: the real IP ----
+        // Listens on any free port, asks the router to forward it (UPnP), and finds peers on the
+        // local network too (local service discovery is on by default).
+        return SessionOptions {
+            listen: Some(ListenerOptions {
+                enable_upnp_port_forwarding: true,
+                ..Default::default()
+            }),
+            ..common
+        };
+    };
+
     SessionOptions {
         // ---- Routing through the VPN ----
         // Every outgoing peer connection and tracker request goes through the proxy, and the DHT
-        // with it. socks5h sends hostnames (trackers, DHT bootstrap nodes) to the bridge, so DNS
-        // is resolved inside the tunnel.
+        // (SOCKS5 UDP ASSOCIATE) with it. socks5h sends hostnames (trackers, DHT bootstrap nodes)
+        // to the bridge, so DNS is resolved inside the tunnel.
         connect: Some(ConnectionOptions {
             proxy_url: Some(format!("socks5h://127.0.0.1:{proxy_port}")),
             ..Default::default()
@@ -129,19 +181,7 @@ fn session_options(
         // Binds sockets to a real network interface. The VPN is not an interface here (the
         // tunnel runs in user space), so this stays unset.
         bind_device_name: None,
-
-        // DHT: through the proxy like the peers (SOCKS5 UDP ASSOCIATE). Its routing table is
-        // saved next to the torrent list; the default would be an rqbit folder outside the app.
-        dht: Some(DhtSessionConfig {
-            persistence: saved_dir.as_ref().map(|dir| DhtPersistenceConfig {
-                config_filename: Some(dir.join("dht.json")),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }),
-
-        // ---- Off: these use the real IP or only reach the local network ----
-        // Local service discovery: multicast on the local network.
+        // Local service discovery: multicast on the local network, so off.
         disable_local_service_discovery: true,
         // Incoming peers, only with port forwarding: the bridge relays them to this port on
         // 127.0.0.1. Loopback only (never the real IP), TCP only (incoming UDP isn't relayed to
@@ -155,32 +195,10 @@ fn session_options(
             ipv4_only: true,
             ..Default::default()
         }),
-
-        // ---- Trackers ----
-        // HTTP(S) and UDP trackers, all through the proxy.
-        disable_trackers: false,
-        // Extra trackers added to every torrent.
-        trackers: HashSet::new(),
-
-        // ---- Remembering torrents across restarts ----
-        // The torrent list (session.json plus each .torrent file), restored at startup.
-        persistence: saved_dir.map(|folder| SessionPersistenceConfig::Json {
-            folder: Some(folder),
-        }),
-        // Restore progress without rechecking every piece (needs persistence).
-        fastresume,
-
-        // ---- Limits and identity ----
-        peer_limit: None,
-        ratelimits: Default::default(),
-        peer_id: None,
-        client_name_and_version: None,
-        // Fetched over HTTP at startup, through the proxy.
+        // Blocklists would be fetched over HTTP at startup, through the proxy.
         blocklist_url: None,
         allowlist_url: None,
-
-        // Not relevant here: storage, runtime and tracing settings.
-        ..Default::default()
+        ..common
     }
 }
 
@@ -326,7 +344,13 @@ mod tests {
     async fn test_session(dir_name: &str, proxy_port: u16, dht: bool) -> Arc<Session> {
         let dir = std::env::temp_dir().join(dir_name);
         let _ = std::fs::remove_dir_all(&dir);
-        let mut options = session_options(None, proxy_port, None);
+        let mut options = session_options(
+            None,
+            Route::Vpn {
+                proxy_port,
+                forwarded_port: None,
+            },
+        );
         if !dht {
             options.dht = None;
         }
@@ -353,23 +377,33 @@ mod tests {
         (session, torrent)
     }
 
-    /// A new forwarded port restarts the session: it then listens on 127.0.0.1:<port>, announces
-    /// that port, and still has its torrents, not paused. The same port again changes nothing.
+    /// The engine's lifecycle: nothing runs until started; switching from direct to the VPN
+    /// stops the direct session first; a new forwarded port restarts the session, which then
+    /// listens on 127.0.0.1:<port>, announces it, and still has its torrents, not paused; the
+    /// same route again changes nothing.
     #[tokio::test(flavor = "multi_thread")]
-    async fn engine_restarts_on_new_port() {
+    async fn engine_routes_and_restarts() {
         let (_guard, env) = env().await;
         let dir = std::env::temp_dir().join("clutch-test-engine");
         let _ = std::fs::remove_dir_all(&dir);
-        let engine = Engine::start(
-            dir.join("downloads"),
-            Some(dir.join("saved")),
-            env.proxy_port,
-            None,
-        )
-        .await
-        .unwrap();
+        let engine = Engine::new(dir.join("downloads"), Some(dir.join("saved")));
+        assert!(engine.session().await.is_none(), "running before started");
+        let vpn = |forwarded_port| Route::Vpn {
+            proxy_port: env.proxy_port,
+            forwarded_port,
+        };
+
+        // No torrents while direct: they'd download from the real IP.
+        engine.run(Route::Direct).await.unwrap();
+        let direct = engine.session().await.unwrap();
+        engine.run(vpn(None)).await.unwrap();
+        assert!(
+            direct.cancellation_token().is_cancelled(),
+            "the direct session still runs alongside the VPN one"
+        );
+
         add(
-            &engine.session().await,
+            &engine.session().await.unwrap(),
             AddTorrent::from_bytes(env.file.clone()),
         )
         .await
@@ -380,8 +414,8 @@ mod tests {
             .unwrap()
             .port();
 
-        engine.use_port(port).await.unwrap();
-        let session = engine.session().await;
+        engine.run(vpn(Some(port))).await.unwrap();
+        let session = engine.session().await.unwrap();
         assert_eq!(session.announce_port(), Some(port));
         tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
@@ -389,11 +423,21 @@ mod tests {
         let paused = session.with_torrents(|t| t.map(|(_, t)| t.is_paused()).collect::<Vec<_>>());
         assert_eq!(paused, [false], "the torrent didn't come back running");
 
-        engine.use_port(port).await.unwrap();
+        engine.run(vpn(Some(port))).await.unwrap();
         assert!(
-            Arc::ptr_eq(&session, &engine.session().await),
-            "restarted for the same port"
+            Arc::ptr_eq(&session, &engine.session().await.unwrap()),
+            "restarted for the same route"
         );
+        session.stop().await;
+
+        // Starting straight on a forwarded port listens from the first session.
+        let engine = Engine::new(dir.join("downloads"), Some(dir.join("saved")));
+        engine.run(vpn(Some(port))).await.unwrap();
+        let session = engine.session().await.unwrap();
+        assert_eq!(session.announce_port(), Some(port));
+        tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .expect("a session started with a port isn't listening");
         session.stop().await;
     }
 

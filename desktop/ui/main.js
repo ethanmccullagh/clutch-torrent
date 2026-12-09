@@ -9,6 +9,9 @@ const $ = (id) => document.getElementById(id);
 // `pending` holds torrents still being added (magnet links wait for metadata from peers).
 let torrents = [];
 const pending = [];
+// Why the list can't be shown (e.g. the engine waits for the VPN), or null.
+let engineError = null;
+const EMPTY_TEXT = $("empty").textContent;
 let nextPendingId = 1;
 
 const STATUS_LABELS = {
@@ -82,6 +85,7 @@ function renderTorrents() {
     rows.append(tr);
   }
   $("empty").hidden = torrents.length + pending.length > 0;
+  $("empty").textContent = engineError ?? EMPTY_TEXT;
   $("total-down").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.down, 0))}/s`;
   $("total-up").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.up, 0))}/s`;
 }
@@ -89,8 +93,10 @@ function renderTorrents() {
 async function refreshTorrents() {
   try {
     torrents = await invoke("list_torrents");
+    engineError = null;
   } catch (error) {
-    console.error("list_torrents failed", error);
+    torrents = [];
+    engineError = String(error);
   }
   renderTorrents();
 }
