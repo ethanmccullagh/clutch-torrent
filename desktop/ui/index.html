@@ -67,8 +67,16 @@
 
       <section id="panel-vpn" role="tabpanel" aria-labelledby="tab-vpn" tabindex="0" hidden>
         <form id="connection-form">
-          <label for="config-path">WireGuard config file</label>
-          <input id="config-path" required placeholder="/path/to/wireguard.conf" />
+          <label for="profile">WireGuard profile</label>
+          <div class="field-row">
+            <select id="profile" required aria-describedby="profile-hint"></select>
+            <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
+            <button id="open-import" type="button" class="button outlined">Import config…</button>
+          </div>
+          <p id="profile-hint" class="hint">
+            Imported configs are kept by Clutch, with their private key in the system keyring.
+            Disconnect to switch profiles.
+          </p>
           <label class="choice">
             <input id="port-forwarding" type="checkbox" aria-describedby="port-forwarding-hint" />
             Port forwarding
@@ -109,6 +117,55 @@
         <div class="dialog-actions">
           <button type="button" class="button text" data-close>Cancel</button>
           <button type="submit" class="button contained">Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="import-dialog" aria-labelledby="import-title">
+      <form id="import-form" method="dialog">
+        <h2 id="import-title">Import WireGuard config</h2>
+        <label for="import-file">Config file</label>
+        <!-- No accept filter: WebKitGTK file choosers show no .conf files with one. Import checks the content. -->
+        <input id="import-file" type="file" required />
+        <label for="import-name">Profile name</label>
+        <input id="import-name" required autocomplete="off" />
+        <p id="import-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button text" data-close>Cancel</button>
+          <button type="submit" class="button contained">Import</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="keyring-dialog" aria-labelledby="keyring-title" aria-describedby="keyring-text">
+      <form id="keyring-form" method="dialog">
+        <h2 id="keyring-title">No keyring available</h2>
+        <div id="keyring-text">
+          <p>
+            Clutch couldn't reach the system keyring (such as KWallet or GNOME Keyring), so it can't
+            store this profile's private key there.
+          </p>
+          <p class="hint" id="keyring-reason"></p>
+          <p>
+            You can save the key in a file in Clutch's settings folder instead. Only your user can
+            read it, but it isn't encrypted.
+          </p>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="button text" data-close>Cancel</button>
+          <button type="submit" class="button contained">Save to file</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-profile-dialog" aria-labelledby="delete-profile-title">
+      <form id="delete-profile-form" method="dialog">
+        <h2 id="delete-profile-title">Delete profile?</h2>
+        <p id="delete-profile-text"></p>
+        <p id="delete-profile-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button text" data-close>Cancel</button>
+          <button type="submit" class="button contained">Delete</button>
         </div>
       </form>
     </dialog>

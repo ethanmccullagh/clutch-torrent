@@ -129,7 +129,8 @@ body {
   cursor: default;
 }
 .button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: 2px;
 }
@@ -340,7 +341,8 @@ label {
   font-size: 0.85rem;
   color: var(--on-surface-muted);
 }
-input {
+input,
+select {
   width: 100%;
   padding: 0.5rem;
   font: inherit;
@@ -373,8 +375,20 @@ input[type="checkbox"] {
   width: auto;
   accent-color: var(--primary);
 }
-input:focus {
+input:focus,
+select:focus {
   border-color: var(--primary);
+}
+.field-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.field-row select {
+  flex: 1;
+}
+.field-row .button {
+  white-space: nowrap;
 }
 .or {
   margin: 0.75rem 0 0;

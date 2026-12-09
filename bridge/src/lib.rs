@@ -56,17 +56,10 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// Start everything, serving SOCKS5 on `socks` (from `bind_socks`). Errors a user can fix
-    /// (bad config path) are returned; port forwarding problems are in `mapping` instead, as it
-    /// keeps retrying. A malformed config file still
-    /// panics in `setup.rs`.
-    pub async fn start(
-        config_path: &str,
-        port_forwarding: bool,
-        socks: Arc<TcpListener>,
-    ) -> Result<Bridge> {
-        let conf = Ini::load_from_file(config_path)
-            .with_context(|| format!("failed to load WireGuard config {config_path}"))?;
+    /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
+    /// `bind_socks`). Errors a user can fix are returned; port forwarding problems are in
+    /// `mapping` instead, as it keeps retrying. A malformed config still panics in `setup.rs`.
+    pub async fn start(conf: Ini, port_forwarding: bool, socks: Arc<TcpListener>) -> Result<Bridge> {
 
         let (vpn_sender, vpn_receiver) = mpsc::unbounded_channel::<Vec<u8>>();
         let (device_sender, device_receiver) = mpsc::channel::<Vec<u8>>(100);

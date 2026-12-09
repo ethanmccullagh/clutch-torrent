@@ -10,6 +10,9 @@ tauri-build.workspace = true
 tauri.workspace = true
 serde = { workspace = true, features = ["derive"] }
 native = { path = "../../bridge" }
+keyring.workspace = true
+rust-ini.workspace = true
+rand.workspace = true
 librqbit.workspace = true
 anyhow.workspace = true
 url.workspace = true
@@ -19,4 +22,3 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
-rust-ini.workspace = true

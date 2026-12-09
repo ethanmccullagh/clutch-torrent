@@ -1,10 +1,12 @@
 // No extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod profiles;
 mod torrents;
 mod udp_trackers;
 
 use native::{bind_socks, refuse_connections, Bridge, DEFAULT_SOCKS_PORT};
+use profiles::{KeyError, KeyStore, Profile};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,9 +20,15 @@ use tokio::net::TcpListener;
 struct Settings {
     /// The bridge's SOCKS5 port on 127.0.0.1.
     proxy_port: u16,
-    /// WireGuard config and port forwarding choice from the last successful connect.
-    config_path: String,
+    /// WireGuard profiles; their private keys are in the keyring (see `profiles`).
+    profiles: Vec<Profile>,
+    /// Profile and port forwarding choice from the last successful connect.
+    active_profile: Option<String>,
     port_forwarding: bool,
+    /// Before profiles: the config file of the last successful connect. Imported as a profile
+    /// at startup, and dropped by the next successful connect.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    config_path: String,
     /// The last port the VPN server forwarded; the torrent engine starts on it.
     forwarded_port: Option<u16>,
     /// "light" or "dark". Given to the page before it loads (see `main`), so there's no flash.
@@ -31,8 +39,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             proxy_port: DEFAULT_SOCKS_PORT,
-            config_path: String::new(),
+            profiles: Vec::new(),
+            active_profile: None,
             port_forwarding: true,
+            config_path: String::new(),
             forwarded_port: None,
             theme: "dark".into(),
         }
@@ -57,10 +67,23 @@ impl Settings {
         }
         std::fs::write(path, text).map_err(|e| format!("couldn't save settings: {e}"))
     }
+
+    /// Load, change and save, one change at a time: without the lock, two overlapping changes
+    /// could each save their own copy and drop the other's (e.g. a just-imported profile).
+    fn update(path: &PathBuf, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Self::load(path);
+        change(&mut settings);
+        settings.save(path)?;
+        Ok(settings)
+    }
 }
 
 struct AppState {
     settings_path: PathBuf,
+    /// Private keys the user chose to keep in a file because no keyring was running.
+    keys_path: PathBuf,
     /// The SOCKS5 listener, bound at startup and held until the app exits, or why it couldn't be
     /// bound. While the bridge is stopped, `refuse_connections` keeps the port taken, so no other
     /// program can receive traffic meant for the proxy.
@@ -126,12 +149,21 @@ fn status(state: &AppState, slot: &BridgeSlot) -> Status {
     }
 }
 
-/// Start the bridge if it isn't running, and remember the config and port forwarding choice once
-/// it is.
+/// Run blocking work (the keyring may wait for the user to unlock it) off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Start the bridge if it isn't running, and remember the profile and port forwarding choice
+/// once it is.
 async fn connect(
     app: &tauri::AppHandle,
     slot: &mut BridgeSlot,
-    config_path: String,
+    profile_id: String,
     port_forwarding: bool,
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -139,29 +171,40 @@ async fn connect(
     if slot.running.is_some() {
         return Ok(());
     }
+    let profile = Settings::load(&state.settings_path)
+        .profiles
+        .into_iter()
+        .find(|p| p.id == profile_id)
+        .ok_or("that profile no longer exists")?;
+    let keys_path = state.keys_path.clone();
+    let p = profile.clone();
+    let conf = profile.to_ini(&blocking(move || p.load_key(&keys_path)).await?);
     if let Some(refuser) = slot.refuser.take() {
         refuser.abort(); // the bridge's SOCKS5 server takes over the listener
     }
     // A malformed config panics in setup.rs; in its own task that becomes an error, not a crash.
     let listener = socks.clone();
-    let path = config_path.clone();
-    let started = tauri::async_runtime::spawn(async move {
-        Bridge::start(&path, port_forwarding, listener).await
-    })
-    .await
-    .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
-    .and_then(|r| r.map_err(|e| format!("{e:#}")));
+    let started =
+        tauri::async_runtime::spawn(
+            async move { Bridge::start(conf, port_forwarding, listener).await },
+        )
+        .await
+        .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
+        .and_then(|r| r.map_err(|e| format!("{e:#}")));
     match started {
         Ok(bridge) => {
             let mapping = bridge.mapping.clone();
             slot.running = Some(bridge);
             slot.auto_connect_error = None;
-            let mut settings = Settings::load(&state.settings_path);
-            settings.config_path = config_path;
-            settings.port_forwarding = port_forwarding;
-            if let Err(e) = settings.save(&state.settings_path) {
+            let settings = Settings::update(&state.settings_path, |s| {
+                s.active_profile = Some(profile_id);
+                s.config_path.clear();
+                s.port_forwarding = port_forwarding;
+            })
+            .unwrap_or_else(|e| {
                 eprintln!("{e}"); // connected anyway; only the remembered values are lost
-            }
+                Settings::load(&state.settings_path)
+            });
             // The torrent engine starts now, or switches from direct to the VPN. Before the
             // task below, which may restart it on a newer forwarded port.
             let forwarded_port = settings.forwarded_port.filter(|_| port_forwarding);
@@ -209,10 +252,9 @@ async fn follow_forwarded_port(
 /// Save `port` for the next start and point the torrent engine at it.
 async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
     let state = app.state::<AppState>();
-    let mut settings = Settings::load(&state.settings_path);
-    if settings.forwarded_port != Some(port) {
-        settings.forwarded_port = Some(port);
-        if let Err(e) = settings.save(&state.settings_path) {
+    // Renewals report the same port: only a new one is written.
+    if Settings::load(&state.settings_path).forwarded_port != Some(port) {
+        if let Err(e) = Settings::update(&state.settings_path, |s| s.forwarded_port = Some(port)) {
             eprintln!("{e}"); // only the next start's port is lost
         }
     }
@@ -232,11 +274,11 @@ async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
 async fn start_bridge(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-    config_path: String,
+    profile_id: String,
     port_forwarding: bool,
 ) -> Result<Status, String> {
     let mut slot = state.bridge.lock().await;
-    connect(&app, &mut slot, config_path, port_forwarding).await?;
+    connect(&app, &mut slot, profile_id, port_forwarding).await?;
     Ok(status(&state, &slot))
 }
 
@@ -265,7 +307,8 @@ struct SettingsView {
     proxy_port: u16,
     /// Port in use now, if it could be bound.
     active_proxy_port: Option<u16>,
-    config_path: String,
+    profiles: Vec<Profile>,
+    active_profile: Option<String>,
     port_forwarding: bool,
 }
 
@@ -274,7 +317,8 @@ fn settings_view(state: &AppState) -> SettingsView {
     SettingsView {
         proxy_port: settings.proxy_port,
         active_proxy_port: socks_port(state),
-        config_path: settings.config_path,
+        profiles: settings.profiles,
+        active_profile: settings.active_profile,
         port_forwarding: settings.port_forwarding,
     }
 }
@@ -290,10 +334,122 @@ fn set_proxy_port(state: State<'_, AppState>, port: u16) -> Result<SettingsView,
     if port < 1024 {
         return Err("use a port from 1024 to 65535 (lower ones need root)".into());
     }
-    let mut settings = Settings::load(&state.settings_path);
-    settings.proxy_port = port;
-    settings.save(&state.settings_path)?;
+    Settings::update(&state.settings_path, |s| s.proxy_port = port)?;
     Ok(settings_view(&state))
+}
+
+/// Why `import_profile` failed. `keyringUnavailable`: the frontend offers to save the key in a
+/// file instead (`use_file`).
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum ImportError {
+    KeyringUnavailable { message: String },
+    Failed { message: String },
+}
+
+fn failed(message: String) -> ImportError {
+    ImportError::Failed { message }
+}
+
+/// Save a WireGuard config (its text) as a profile: the private key in the keyring, or in
+/// `keys.json` with `use_file`. The same config twice is refused.
+#[tauri::command]
+async fn import_profile(
+    state: State<'_, AppState>,
+    name: String,
+    text: String,
+    use_file: bool,
+) -> Result<SettingsView, ImportError> {
+    let (mut profile, key) = Profile::parse(name, &text).map_err(failed)?;
+    if use_file {
+        profile.key_store = KeyStore::File;
+    }
+    let same_server: Vec<Profile> = Settings::load(&state.settings_path)
+        .profiles
+        .into_iter()
+        .filter(|p| p.same_server(&profile))
+        .collect();
+    let keys_path = state.keys_path.clone();
+    let p = profile.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        for other in same_server {
+            if other.load_key(&keys_path).map_err(KeyError::Other)? == key {
+                let name = other.name;
+                return Err(KeyError::Other(format!(
+                    "this config is already saved as {name}"
+                )));
+            }
+        }
+        p.save_key(&key, &keys_path)
+    })
+    .await
+    .map_err(|e| failed(e.to_string()))?
+    .map_err(|e| match e {
+        KeyError::KeyringUnavailable(message) => ImportError::KeyringUnavailable { message },
+        KeyError::Other(message) => failed(message),
+    })?;
+
+    let added = profile.clone();
+    if let Err(e) = Settings::update(&state.settings_path, |s| s.profiles.push(added)) {
+        let keys_path = state.keys_path.clone();
+        if let Err(e) = blocking(move || profile.delete_key(&keys_path)).await {
+            eprintln!("{e}"); // the key stays behind
+        }
+        return Err(failed(e));
+    }
+    Ok(settings_view(&state))
+}
+
+/// Delete a profile and its private key. Not the connected one.
+#[tauri::command]
+async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<SettingsView, String> {
+    let slot = state.bridge.lock().await; // no connect in the meantime
+    let settings = Settings::load(&state.settings_path);
+    if slot.running.is_some() && settings.active_profile.as_ref() == Some(&id) {
+        return Err("disconnect before deleting the connected profile".into());
+    }
+    let Some(profile) = settings.profiles.into_iter().find(|p| p.id == id) else {
+        return Ok(settings_view(&state));
+    };
+    // The key first: if that fails the profile stays, so no key is ever left without one.
+    let keys_path = state.keys_path.clone();
+    blocking(move || profile.delete_key(&keys_path)).await?;
+    Settings::update(&state.settings_path, |s| {
+        s.profiles.retain(|p| p.id != id);
+        if s.active_profile.as_ref() == Some(&id) {
+            s.active_profile = None;
+        }
+    })?;
+    Ok(settings_view(&state))
+}
+
+/// Import the config file saved before profiles existed. Kept on failure (and the engine then
+/// waits for a connect rather than running directly); the next successful connect drops it.
+fn import_old_config(
+    settings: &mut Settings,
+    settings_path: &PathBuf,
+    keys_path: &PathBuf,
+) -> Result<(), String> {
+    let path = std::path::Path::new(&settings.config_path);
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let (profile, key) = Profile::parse(name, &text)?;
+    profile.save_key(&key, keys_path).map_err(|e| match e {
+        KeyError::KeyringUnavailable(e) => format!("no keyring: {e}"),
+        KeyError::Other(e) => e,
+    })?;
+    settings.active_profile = Some(profile.id.clone());
+    settings.profiles.push(profile.clone());
+    settings.config_path.clear();
+    settings.save(settings_path).inspect_err(|_| {
+        let _ = profile.delete_key(keys_path);
+        settings.profiles.pop();
+        settings.active_profile = None;
+    })
 }
 
 #[tauri::command]
@@ -301,9 +457,7 @@ fn set_theme(state: State<'_, AppState>, theme: String) -> Result<(), String> {
     if theme != "light" && theme != "dark" {
         return Err(format!("unknown theme {theme}"));
     }
-    let mut settings = Settings::load(&state.settings_path);
-    settings.theme = theme;
-    settings.save(&state.settings_path)
+    Settings::update(&state.settings_path, |s| s.theme = theme).map(|_| ())
 }
 
 /// Add a magnet link or .torrent file (its bytes) from the add dialog.
@@ -406,7 +560,18 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
-            let settings = Settings::load(&settings_path);
+            let keys_path = settings_path.with_file_name("keys.json");
+            let mut settings = Settings::load(&settings_path);
+            let mut old_config_error = None;
+            if !settings.config_path.is_empty() {
+                if let Err(e) = import_old_config(&mut settings, &settings_path, &keys_path) {
+                    eprintln!("couldn't import the old config as a profile: {e}");
+                    old_config_error = Some(format!(
+                        "couldn't import {} as a profile ({e}). Import it in the VPN tab",
+                        settings.config_path
+                    ));
+                }
+            }
 
             // The window is created here, not from tauri.conf.json ("create": false), so the
             // saved theme can be set before any page script runs (read by theme.js).
@@ -417,38 +582,36 @@ fn main() {
 
             let socks = tauri::async_runtime::block_on(bind_socks(settings.proxy_port))
                 .map_err(|e| format!("{e:#}"));
-            let mut slot = BridgeSlot::default();
+            let mut slot = BridgeSlot {
+                auto_connect_error: old_config_error,
+                ..Default::default()
+            };
             match &socks {
                 Ok(listener) => slot.refuse(listener), // hold the port until the bridge starts
                 Err(e) => eprintln!("proxy port unavailable, the VPN can't be used: {e}"),
             }
-            // The torrent list is kept between sessions in `saved`. With a VPN configured, the
+            // The torrent list is kept between sessions in `saved`. With a VPN profile saved, the
             // engine starts once it's connected (`connect`); without one, now, like plain rqbit.
             let download_dir = app.path().download_dir()?.join("Clutch");
             let saved = app.path().app_data_dir()?.join("session");
             let engine = torrents::Engine::new(download_dir, Some(saved));
-            if settings.config_path.is_empty() {
+            if settings.profiles.is_empty() && settings.config_path.is_empty() {
                 tauri::async_runtime::block_on(engine.run(torrents::Route::Direct))?;
             }
             app.manage(engine);
             let socks_ok = socks.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
-            // Connect with the last config that worked. The lock is taken here, before any
+            // Connect with the last profile that worked. The lock is taken here, before any
             // command can run, so the page's first bridge_status waits for the result.
-            if socks_ok && !settings.config_path.is_empty() {
+            if let (true, Some(profile_id)) = (socks_ok, settings.active_profile) {
                 let mut slot = bridge
                     .clone()
                     .try_lock_owned()
                     .expect("nothing else holds it yet");
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let result = connect(
-                        &app,
-                        &mut slot,
-                        settings.config_path,
-                        settings.port_forwarding,
-                    )
-                    .await;
+                    let result =
+                        connect(&app, &mut slot, profile_id, settings.port_forwarding).await;
                     if let Err(e) = result {
                         eprintln!("auto-connect failed: {e}");
                         slot.auto_connect_error = Some(e);
@@ -457,6 +620,7 @@ fn main() {
             }
             app.manage(AppState {
                 settings_path,
+                keys_path,
                 socks,
                 bridge,
             });
@@ -469,6 +633,8 @@ fn main() {
             get_settings,
             set_proxy_port,
             set_theme,
+            import_profile,
+            delete_profile,
             add_torrent,
             list_torrents,
             remove_torrent
@@ -488,19 +654,39 @@ mod tests {
         std::fs::write(&path, r#"{ "proxyPort": 1081 }"#).unwrap(); // written before these fields
         let mut settings = Settings::load(&path);
         assert_eq!(settings.proxy_port, 1081);
-        assert_eq!(settings.config_path, "");
+        assert!(settings.profiles.is_empty());
+        assert_eq!(settings.active_profile, None);
         assert!(settings.port_forwarding);
         assert_eq!(settings.forwarded_port, None);
 
-        settings.config_path = "/etc/wg.conf".into();
+        settings.active_profile = Some("abc".into());
         settings.port_forwarding = false;
         settings.forwarded_port = Some(42351);
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(loaded.proxy_port, 1081);
-        assert_eq!(loaded.config_path, "/etc/wg.conf");
+        assert_eq!(loaded.active_profile.as_deref(), Some("abc"));
+        assert_eq!(loaded.config_path, ""); // not written when empty
         assert!(!loaded.port_forwarding);
         assert_eq!(loaded.forwarded_port, Some(42351));
+    }
+
+    #[test]
+    fn concurrent_updates_are_all_kept() {
+        let path = std::env::temp_dir().join(format!("clutch-update-{}.json", std::process::id()));
+        Settings::update(&path, |s| s.proxy_port = 2000).unwrap();
+        let threads: Vec<_> = (0..50)
+            .map(|_| {
+                let path = path.clone();
+                std::thread::spawn(move || Settings::update(&path, |s| s.proxy_port += 1).unwrap())
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let port = Settings::load(&path).proxy_port;
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(port, 2050);
     }
 }

@@ -23,7 +23,11 @@ async fn main() {
         std::process::exit(1);
     });
     let socks_addr = socks.local_addr().expect("bound listener has an address");
-    let mut bridge = match Bridge::start(&config_path, port_forwarding, socks).await {
+    let conf = ini::Ini::load_from_file(&config_path).unwrap_or_else(|e| {
+        eprintln!("failed to load WireGuard config {config_path}: {e}");
+        std::process::exit(1);
+    });
+    let mut bridge = match Bridge::start(conf, port_forwarding, socks).await {
         Ok(bridge) => bridge,
         Err(e) => {
             eprintln!("{e:#}");

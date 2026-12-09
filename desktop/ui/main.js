@@ -222,6 +222,90 @@ $("add-form").addEventListener("submit", async (event) => {
   refreshTorrents();
 });
 
+// ---- WireGuard profiles (VPN tab) ----
+// Each: { id, name, address, dns, publicKey, endpoint, keyStore: "keyring" | "file" }
+let profiles = [];
+let connected = false;
+
+// `selected`: the id to select, else the current choice is kept if it still exists.
+function showProfiles(settings, selected = $("profile").value) {
+  profiles = settings.profiles;
+  const select = $("profile");
+  select.replaceChildren(
+    ...profiles.map((p) => new Option(`${p.name} (${p.endpoint})`, p.id)),
+  );
+  if (!profiles.length) select.append(new Option("No profiles: import a WireGuard config", ""));
+  if (profiles.some((p) => p.id === selected)) select.value = selected;
+  updateProfileControls();
+}
+
+function updateProfileControls() {
+  const none = profiles.length === 0;
+  $("profile").disabled = connected || none; // switching needs a disconnect
+  $("open-delete-profile").disabled = connected || none;
+  $("start").disabled = connected || none;
+}
+
+$("open-import").addEventListener("click", () => {
+  $("import-form").reset();
+  $("import-error").textContent = "";
+  $("import-dialog").showModal();
+});
+$("import-file").addEventListener("change", () => {
+  const file = $("import-file").files[0];
+  if (file) $("import-name").value = file.name.replace(/\.conf$/i, "");
+});
+
+// Kept while the keyring dialog asks whether to save the key in a file instead.
+let pendingImport = null;
+
+async function importProfile(args) {
+  try {
+    const settings = await invoke("import_profile", args);
+    $("import-dialog").close();
+    showProfiles(settings, settings.profiles.at(-1).id);
+    notify(`Profile ${args.name} imported.`);
+  } catch (error) {
+    if (error.kind === "keyringUnavailable") {
+      pendingImport = args;
+      $("keyring-reason").textContent = `Reason: ${error.message}`;
+      $("keyring-dialog").showModal();
+    } else {
+      $("import-error").textContent = error.message ?? String(error);
+    }
+  }
+}
+
+$("import-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); // stays open until the import succeeds
+  $("import-error").textContent = "";
+  const text = await $("import-file").files[0].text();
+  importProfile({ name: $("import-name").value.trim(), text, useFile: false });
+});
+$("keyring-form").addEventListener("submit", () => {
+  importProfile({ ...pendingImport, useFile: true });
+});
+$("keyring-dialog").addEventListener("close", () => (pendingImport = null));
+
+$("open-delete-profile").addEventListener("click", () => {
+  const profile = profiles.find((p) => p.id === $("profile").value);
+  if (!profile) return;
+  const where = profile.keyStore === "file" ? "the key file" : "the system keyring";
+  $("delete-profile-text").textContent =
+    `${profile.name} and its private key in ${where} will be deleted.`;
+  $("delete-profile-error").textContent = "";
+  $("delete-profile-dialog").showModal();
+});
+$("delete-profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    showProfiles(await invoke("delete_profile", { id: $("profile").value }));
+    $("delete-profile-dialog").close();
+  } catch (error) {
+    $("delete-profile-error").textContent = String(error);
+  }
+});
+
 // ---- Connection (the VPN bridge) ----
 function showStatus(status) {
   $("vpn-state").textContent = status.running ? "Connected" : "Disconnected";
@@ -233,9 +317,9 @@ function showStatus(status) {
     : samePort
       ? `${status.publicIp}:${status.publicTcpPort}`
       : `${status.publicIp}: TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
-  $("start").disabled = status.running;
   $("stop").disabled = !status.running;
-  $("config-path").disabled = status.running;
+  connected = status.running;
+  updateProfileControls();
   $("port-forwarding").disabled = status.running;
 }
 
@@ -245,7 +329,7 @@ async function callBridge(command, args) {
     showStatus(await invoke(command, args));
   } catch (error) {
     $("connection-error").textContent = String(error);
-    $("start").disabled = false;
+    updateProfileControls();
   }
 }
 
@@ -253,7 +337,7 @@ $("connection-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("start").disabled = true; // connecting takes a moment (handshake, port mapping)
   callBridge("start_bridge", {
-    configPath: $("config-path").value,
+    profileId: $("profile").value,
     portForwarding: $("port-forwarding").checked,
   });
 });
@@ -265,7 +349,7 @@ setInterval(refreshTorrents, 1000);
 setInterval(() => invoke("bridge_status").then(showStatus), 2000);
 // Fill the VPN tab with the values from the last successful connect.
 invoke("get_settings").then((settings) => {
-  $("config-path").value = settings.configPath;
+  showProfiles(settings, settings.activeProfile);
   $("port-forwarding").checked = settings.portForwarding;
 });
 // Waits until the startup auto-connect has finished.

@@ -252,8 +252,9 @@ mod tests {
             .unwrap_or_else(|_| "../../cachy3-CA-1208.conf".to_string());
         let socks = native::bind_socks(0).await.unwrap();
         let proxy_port = socks.local_addr().unwrap().port();
-        let bridge = native::Bridge::start(&config, false, socks).await.unwrap();
-        let endpoint = ini::Ini::load_from_file(&config).unwrap()["Peer"]["Endpoint"].to_string();
+        let conf = ini::Ini::load_from_file(&config).unwrap();
+        let endpoint = conf["Peer"]["Endpoint"].to_string();
+        let bridge = native::Bridge::start(conf, false, socks).await.unwrap();
 
         let base = "https://releases.ubuntu.com/24.04/";
         let curl = |url: &str| {
