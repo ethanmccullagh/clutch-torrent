@@ -20,9 +20,11 @@ use anyhow::{Context, Result};
 use ini::Ini;
 use port_forward::Forwarding;
 use schema::ProxyMessage;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, Mutex};
 use tokio::task::{AbortHandle, JoinSet};
 
 pub const DEFAULT_SOCKS_PORT: u16 = 1080;
@@ -53,6 +55,8 @@ pub struct Bridge {
     /// The port mapping (or why there is none yet), if forwarding was requested; follows every
     /// change. The torrent client must listen on 127.0.0.1:<tcp_port> and announce that port.
     pub mapping: Option<watch::Receiver<Forwarding>>,
+    tunn: Arc<Mutex<boringtun::noise::Tunn>>,
+    incoming: Arc<AtomicU64>,
 }
 
 impl Bridge {
@@ -69,27 +73,35 @@ impl Bridge {
         let (control_sender, control_receiver) = mpsc::channel::<ProxyMessage>(100);
 
         let (tunn, endpoint) = setup::setup_tunnel(conf.clone());
-        let tunnel_tasks =
-            boringthreads::spawn_boring_threads(tunn, endpoint, vpn_receiver, device_sender)
-                .await
-                .context("failed to bind UDP socket for the WireGuard tunnel")?
-                .iter()
-                .map(|task| task.abort_handle())
-                .collect();
+        let tunn = Arc::new(Mutex::new(tunn));
+        let tunnel_tasks = boringthreads::spawn_boring_threads(
+            tunn.clone(),
+            endpoint,
+            vpn_receiver,
+            device_sender,
+        )
+        .await
+        .context("failed to bind UDP socket for the WireGuard tunnel")?
+        .iter()
+        .map(|task| task.abort_handle())
+        .collect();
 
         // From here on, an early return drops the Bridge, which stops what was started.
         let mut bridge = Bridge {
             tasks: JoinSet::new(),
             tunnel_tasks,
             mapping: None,
+            tunn,
+            incoming: Arc::default(),
         };
         bridge.tasks.spawn(async move {
             event_driven_engine::run_engine(conf, device_receiver, vpn_sender, control_receiver)
                 .await;
             "engine"
         });
-        bridge.mapping =
-            port_forwarding.then(|| port_forward::start_port_forward(control_sender.clone()));
+        bridge.mapping = port_forwarding.then(|| {
+            port_forward::start_port_forward(control_sender.clone(), bridge.incoming.clone())
+        });
         let inbound_port = port_forwarding.then_some(port_forward::TUNNEL_PORT);
         bridge.tasks.spawn(async move {
             if let Err(e) = socks5::serve(socks, control_sender, inbound_port).await {
@@ -108,6 +120,17 @@ impl Bridge {
             task.abort();
         }
         self.tasks.shutdown().await;
+    }
+
+    /// Time since the last completed WireGuard handshake; `None` before the first. With the
+    /// 25 s keepalive a live tunnel handshakes every 2 minutes, so much older means it's dead.
+    pub async fn handshake_age(&self) -> Option<Duration> {
+        self.tunn.lock().await.stats().0
+    }
+
+    /// Incoming connections relayed through the forwarded port since the bridge started.
+    pub fn incoming_connections(&self) -> u64 {
+        self.incoming.load(Ordering::Relaxed)
     }
 
     /// Wait until the engine or the SOCKS5 server stops; returns which one.

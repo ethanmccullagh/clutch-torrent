@@ -11,7 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 async fn inbound_tcp_and_udp() {
     let _tunnel = lock_tunnel().await;
     let control = start_test_environment().await;
-    let mut forwarding = start_port_forward(control);
+    let mut forwarding = start_port_forward(control, Default::default());
     let granted = forwarding.wait_for(|f| f.is_ok());
     let mapping = *tokio::time::timeout(Duration::from_secs(60), granted)
         .await

@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 // ---- Torrent list ----
 // `torrents` comes from the engine (list_torrents, refreshed every second). Each entry:
 // { id, name, size (bytes), progress (0..1), status, error, down, up (bytes/s), peers,
+//   seeds, leeches (swarm counts from the trackers, or null until one answers),
 //   uploaded (bytes, all time), ratio (uploaded / size, or null while the size is unknown) }
 // `pending` holds torrents still being added (magnet links wait for metadata from peers).
 let torrents = [];
@@ -71,12 +72,29 @@ function renderTorrents() {
     tr.append(cell(t.name, "name"), cell(t.size ? formatBytes(t.size) : "–", "num"));
 
     const progressCell = document.createElement("td");
-    const bar = document.createElement("progress");
-    bar.max = 1;
-    bar.value = t.progress;
+    // The percentage sits in the bar. It's drawn twice: once over the track, and once in the fill
+    // (a full-width copy clipped to the progress), so it reads on both.
+    const percent = Math.floor(t.progress * 100);
+    const label = () => {
+      const span = document.createElement("span");
+      span.className = "progress-label";
+      span.textContent = `${percent}%`;
+      return span;
+    };
+    const bar = document.createElement("div");
+    bar.className = "progress";
     bar.dataset.status = t.status; // not a class: .error is the error-message style
+    bar.style.setProperty("--progress", `${t.progress * 100}%`);
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", "100");
+    bar.setAttribute("aria-valuenow", String(percent));
     bar.setAttribute("aria-label", `${t.name} progress`);
-    progressCell.append(bar, ` ${Math.floor(t.progress * 100)}%`);
+    const fill = document.createElement("div");
+    fill.className = "progress-fill";
+    fill.append(label());
+    bar.append(label(), fill);
+    progressCell.append(bar);
     tr.append(progressCell);
 
     const status = cell(STATUS_LABELS[t.status] ?? t.status, `status ${t.status}`);
@@ -86,6 +104,8 @@ function renderTorrents() {
       cell(`${formatBytes(t.down)}/s`, t.down ? "num" : "num zero"),
       cell(`${formatBytes(t.up)}/s`, t.up ? "num" : "num zero"),
       cell(String(t.peers), t.peers ? "num" : "num zero"),
+      cell(t.seeds ?? "–", t.seeds ? "num" : "num zero"),
+      cell(t.leeches ?? "–", t.leeches ? "num" : "num zero"),
     );
     const ratio = cell(t.ratio == null ? "–" : t.ratio.toFixed(2), t.ratio ? "num" : "num zero");
     if (t.uploaded != null) ratio.title = `Uploaded ${formatBytes(t.uploaded)}`;
@@ -96,6 +116,7 @@ function renderTorrents() {
   updateToolbar();
   $("empty").hidden = torrents.length + pending.length > 0;
   $("empty").textContent = engineError ?? EMPTY_TEXT;
+  $("total-peers").textContent = torrents.reduce((sum, t) => sum + t.peers, 0);
   $("total-down").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.down, 0))}/s`;
   $("total-up").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.up, 0))}/s`;
 }
@@ -116,17 +137,28 @@ async function refreshTorrents() {
 const torrentTable = $("torrents");
 const headers = [...torrentTable.tHead.rows[0].cells];
 
-function resizeColumn(th, width) {
-  // The first resize fixes every column at its current width; the table is then as wide as
-  // its columns (scrolling sideways if needed) instead of stretching the Name column.
-  if (!torrentTable.classList.contains("resized")) {
-    const widths = headers.map((h) => h.offsetWidth);
-    headers.forEach((h, i) => (h.style.width = `${widths[i]}px`));
-    torrentTable.classList.add("resized");
-  }
-  th.style.width = `${Math.max(40, Math.round(width))}px`;
-  torrentTable.style.width = `${headers.reduce((sum, h) => sum + parseFloat(h.style.width), 0)}px`;
+// Column widths in px. They start from the CSS widths (Name taking the spare room at startup),
+// then stay put: only the last column grows or shrinks with the window, filling any room left
+// over (no empty strip on the right). Wider than the window, the list scrolls sideways.
+const columnWidths = headers.map((h) => h.offsetWidth);
+torrentTable.style.minWidth = "0"; // the CSS minimum only sizes Name at startup
+
+function layoutColumns() {
+  const last = headers.length - 1;
+  const others = columnWidths.slice(0, last).reduce((sum, w) => sum + w, 0);
+  const lastWidth = Math.max(columnWidths[last], torrentTable.parentElement.clientWidth - others);
+  headers.forEach((h, i) => (h.style.width = `${i === last ? lastWidth : columnWidths[i]}px`));
+  torrentTable.style.width = `${others + lastWidth}px`;
 }
+
+function resizeColumn(th, width) {
+  columnWidths[headers.indexOf(th)] = Math.max(40, Math.round(width));
+  layoutColumns();
+}
+
+// The window (and so the room for the last column) can change size.
+layoutColumns();
+new ResizeObserver(layoutColumns).observe(torrentTable.parentElement);
 
 for (const th of headers) {
   const handle = document.createElement("span");
@@ -214,7 +246,7 @@ let savedProxyPort;
 function showSettings(open) {
   $("settings-view").hidden = !open;
   $("torrents-view").hidden = open;
-  $("toolbar").hidden = open;
+  $("app-bar").hidden = open; // the settings page has its own Back button
   (open ? $("tab-general") : $("open-settings")).focus();
 }
 $("open-settings").addEventListener("click", async () => {
@@ -244,8 +276,10 @@ function selectTab(tab) {
 for (const tab of tabs) {
   tab.addEventListener("click", () => selectTab(tab));
   tab.addEventListener("keydown", (event) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    // Vertical tabs: Up/Down (Left/Right too, harmless).
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (!step) return;
+    event.preventDefault(); // no page scroll
     const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
     selectTab(next);
     next.focus();
@@ -396,19 +430,26 @@ $("delete-profile-form").addEventListener("submit", async (event) => {
 });
 
 // ---- Connection (the VPN bridge) ----
+const CONNECTION_LABELS = { online: "Online", firewalled: "Firewalled", disconnected: "Disconnected" };
+
 function showStatus(status) {
+  const globe = $("connection");
+  globe.dataset.state = status.connection;
+  globe.title = `${CONNECTION_LABELS[status.connection]}: ${status.connectionReason}`;
+  globe.setAttribute("aria-label", `Connection: ${globe.title}`);
+  $("dht-nodes").textContent = status.dhtNodes;
   $("vpn-state").textContent = status.running ? "Connected" : "Disconnected";
-  $("vpn-dot").classList.toggle("on", status.running);
-  $("socks-port").textContent = status.socksAddr?.split(":").pop() ?? "unavailable";
-  // Port forwarding: green dot once granted; grey while off or retrying (the reason in the tooltip).
+  $("vpn-icon").classList.toggle("on", status.running);
+  // Forwarded port, after the VPN state: only while connected with port forwarding on (granted,
+  // or retrying with the reason in the tooltip).
   const granted = status.publicTcpPort != null;
-  $("port-dot").classList.toggle("on", granted);
+  $("forwarded").hidden = !status.running || (!granted && !status.forwardingError);
   $("public-port").textContent = !granted
-    ? status.forwardingError ? "retrying…" : "–"
+    ? "retrying…"
     : status.publicTcpPort === status.publicUdpPort
       ? String(status.publicTcpPort)
       : `TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
-  $("announced").title = status.forwardingError ? `Retrying: ${status.forwardingError}` : "";
+  $("forwarded").title = status.forwardingError ? `Retrying: ${status.forwardingError}` : "";
   $("stop").disabled = !status.running;
   connected = status.running;
   updateProfileControls();

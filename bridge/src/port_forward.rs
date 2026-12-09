@@ -13,6 +13,8 @@ use bytes::Bytes;
 use smoltcp::iface::SocketHandle;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -43,11 +45,19 @@ const BACKOFF_SECS: [u64; 6] = [1, 2, 4, 8, 15, 30];
 /// Ask the VPN server for a port (TCP and UDP) and forward incoming TCP connections to
 /// 127.0.0.1:<public TCP port>, in the background until the engine stops. Never fails: the
 /// returned state is an error until the server grants a port, and follows every change.
-pub fn start_port_forward(proxy_tx: mpsc::Sender<ProxyMessage>) -> watch::Receiver<Forwarding> {
+/// `incoming` counts the connections handed to the client: proof that peers can reach it.
+pub fn start_port_forward(
+    proxy_tx: mpsc::Sender<ProxyMessage>,
+    incoming: Arc<AtomicU64>,
+) -> watch::Receiver<Forwarding> {
     let (state_tx, state) = watch::channel(Err("asking the VPN server for a port".to_string()));
     tokio::spawn(keep_mapping(proxy_tx.clone(), state_tx));
     for _ in 0..LISTENERS {
-        tokio::spawn(accept_loop(proxy_tx.clone(), state.clone()));
+        tokio::spawn(accept_loop(
+            proxy_tx.clone(),
+            state.clone(),
+            incoming.clone(),
+        ));
     }
     state
 }
@@ -123,7 +133,11 @@ impl std::fmt::Display for Mapping {
 
 /// Keep one listening socket on `TUNNEL_PORT`; forward each accepted connection to the client
 /// on 127.0.0.1:<public TCP port>.
-async fn accept_loop(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Receiver<Forwarding>) {
+async fn accept_loop(
+    proxy_tx: mpsc::Sender<ProxyMessage>,
+    state: watch::Receiver<Forwarding>,
+    incoming: Arc<AtomicU64>,
+) {
     loop {
         let (resp, accepted) = oneshot::channel();
         let (read, read_rx) = mpsc::channel::<SocketReadChannel>(100);
@@ -152,9 +166,11 @@ async fn accept_loop(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Receive
             continue; // the mapping lapsed; dropping read_rx closes the connection
         };
         let proxy_tx = proxy_tx.clone();
+        let incoming = incoming.clone();
         tokio::spawn(async move {
             match TcpStream::connect(("127.0.0.1", port)).await {
                 Ok(stream) => {
+                    incoming.fetch_add(1, Ordering::Relaxed);
                     if let Err(e) = relay(stream, handle, read_rx, proxy_tx).await {
                         eprintln!("incoming connection on port {port}: {e}");
                     }

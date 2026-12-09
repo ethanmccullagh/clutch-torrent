@@ -7,15 +7,16 @@ use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, Mutex};
 use tokio::task::JoinHandle;
 
+/// `tunn` is shared so the caller can read its state (e.g. `Tunn::stats` for the last handshake).
 pub async fn spawn_boring_threads(
-    tunn: Tunn,
+    tunn: Arc<Mutex<Tunn>>,
     endpoint: SocketAddr,
     vpn_receiver: mpsc::UnboundedReceiver<Vec<u8>>,
     device_sender: mpsc::Sender<Vec<u8>>,
 ) -> Result<Vec<JoinHandle<()>>> {
     let udp_socket = UdpSocket::bind("0.0.0.0:0").await?;
 
-    let tunn1 = Arc::new(Mutex::new(tunn));
+    let tunn1 = tunn;
     let tunn2 = tunn1.clone();
 
     let tunn3 = tunn1.clone();

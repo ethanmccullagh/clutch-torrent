@@ -125,6 +125,67 @@ struct Status {
     forwarding_error: Option<String>,
     public_tcp_port: Option<u16>,
     public_udp_port: Option<u16>,
+    /// The status bar's globe (see `connection_state`) and why.
+    connection: &'static str,
+    connection_reason: String,
+    /// Nodes in the DHT routing table: 0 until the DHT reaches the network.
+    dht_nodes: usize,
+}
+
+/// A live tunnel handshakes every 2 minutes (25 s keepalive); older than this, it's dead.
+const HANDSHAKE_STALE: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// Like qBittorrent's globe: "online" once a peer has connected in, "firewalled" while we can
+/// reach out but nobody has reached in yet, "disconnected" when the network can't be reached.
+/// `vpn`: the running bridge's handshake age and incoming connection count. Without a VPN
+/// profile the engine runs directly and only DHT nodes tell whether the network works.
+fn connection_state(
+    vpn: Option<(Option<std::time::Duration>, u64)>,
+    vpn_configured: bool,
+    dht_nodes: usize,
+) -> (&'static str, String) {
+    let Some((handshake_age, incoming)) = vpn else {
+        return match (vpn_configured, dht_nodes) {
+            (true, _) => ("disconnected", "The VPN is disconnected.".into()),
+            (false, 0) => (
+                "disconnected",
+                "No DHT nodes yet: can't reach the network.".into(),
+            ),
+            (false, n) => (
+                "online",
+                format!("Online directly, not through a VPN ({n} DHT nodes)."),
+            ),
+        };
+    };
+    match handshake_age {
+        None => {
+            return (
+                "disconnected",
+                "Waiting for the WireGuard handshake.".into(),
+            )
+        }
+        Some(age) if age > HANDSHAKE_STALE => {
+            let mins = age.as_secs() / 60;
+            let reason =
+                format!("No WireGuard handshake for {mins} min: the VPN server isn't answering.");
+            return ("disconnected", reason);
+        }
+        Some(_) => {}
+    }
+    if dht_nodes == 0 {
+        return (
+            "firewalled",
+            "The tunnel is up, but no DHT nodes yet.".into(),
+        );
+    }
+    if incoming == 0 {
+        let reason = format!(
+            "No incoming connections yet: other peers may not be able to reach you ({dht_nodes} DHT nodes)."
+        );
+        return ("firewalled", reason);
+    }
+    let reason = format!("{incoming} incoming connections, {dht_nodes} DHT nodes.");
+    ("online", reason)
 }
 
 fn socks_port(state: &AppState) -> Option<u16> {
@@ -132,7 +193,19 @@ fn socks_port(state: &AppState) -> Option<u16> {
     Some(listener.local_addr().ok()?.port())
 }
 
-fn status(state: &AppState, slot: &BridgeSlot) -> Status {
+async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> Status {
+    let vpn = match &slot.running {
+        Some(bridge) => Some((bridge.handshake_age().await, bridge.incoming_connections())),
+        None => None,
+    };
+    let dht_nodes = match app.state::<torrents::Engine>().session().await {
+        Some(session) => session
+            .get_dht()
+            .map_or(0, |d| d.stats().routing_table_size),
+        None => 0,
+    };
+    let vpn_configured = !Settings::load(&state.settings_path).profiles.is_empty();
+    let (connection, connection_reason) = connection_state(vpn, vpn_configured, dht_nodes);
     let forwarding = slot
         .running
         .as_ref()
@@ -147,6 +220,9 @@ fn status(state: &AppState, slot: &BridgeSlot) -> Status {
         forwarding_error: forwarding.as_ref().and_then(|f| f.as_ref().err().cloned()),
         public_tcp_port: mapping.map(|m| m.tcp_port),
         public_udp_port: mapping.map(|m| m.udp_port),
+        connection,
+        connection_reason,
+        dht_nodes,
     }
 }
 
@@ -280,11 +356,11 @@ async fn start_bridge(
 ) -> Result<Status, String> {
     let mut slot = state.bridge.lock().await;
     connect(&app, &mut slot, profile_id, port_forwarding).await?;
-    Ok(status(&state, &slot))
+    Ok(status(&app, &state, &slot).await)
 }
 
 #[tauri::command]
-async fn stop_bridge(state: State<'_, AppState>) -> Result<Status, String> {
+async fn stop_bridge(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Status, String> {
     let mut slot = state.bridge.lock().await;
     if let Some(running) = slot.running.take() {
         running.stop().await;
@@ -292,13 +368,16 @@ async fn stop_bridge(state: State<'_, AppState>) -> Result<Status, String> {
             slot.refuse(socks);
         }
     }
-    Ok(status(&state, &slot))
+    Ok(status(&app, &state, &slot).await)
 }
 
 #[tauri::command]
-async fn bridge_status(state: State<'_, AppState>) -> Result<Status, String> {
+async fn bridge_status(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Status, String> {
     let slot = state.bridge.lock().await;
-    Ok(status(&state, &slot))
+    Ok(status(&app, &state, &slot).await)
 }
 
 #[derive(Serialize)]
@@ -494,6 +573,10 @@ struct TorrentView {
     down: u64,
     up: u64,
     peers: u32,
+    /// Seeders and leechers in the whole swarm, as the trackers report them (the highest count
+    /// of any tracker); `None` until a tracker has answered (or with no trackers, e.g. DHT only).
+    seeds: Option<u32>,
+    leeches: Option<u32>,
     /// All time (see `uploads`), and divided by the torrent's size; `None` while the size is
     /// unknown (magnet links before metadata).
     uploaded: u64,
@@ -520,6 +603,7 @@ async fn list_torrents(
                 let stats = t.stats();
                 let live = stats.live.as_ref();
                 let uploaded = uploads.record(&t.info_hash().as_string(), stats.uploaded_bytes);
+                let trackers = t.trackers();
                 TorrentView {
                     id,
                     name: t.name().unwrap_or_else(|| format!("Torrent {id}")),
@@ -540,6 +624,8 @@ async fn list_torrents(
                     down: live.map_or(0, |l| l.download_speed.as_bytes()),
                     up: live.map_or(0, |l| l.upload_speed.as_bytes()),
                     peers: live.map_or(0, |l| l.snapshot.peer_stats.live),
+                    seeds: trackers.iter().filter_map(|t| t.seeders).max(),
+                    leeches: trackers.iter().filter_map(|t| t.leechers).max(),
                     uploaded,
                     ratio: (stats.total_bytes > 0)
                         .then(|| uploaded as f64 / stats.total_bytes as f64),
@@ -704,6 +790,22 @@ mod tests {
         assert_eq!(loaded.config_path, ""); // not written when empty
         assert!(!loaded.port_forwarding);
         assert_eq!(loaded.forwarded_port, Some(42351));
+    }
+
+    #[test]
+    fn connection_states() {
+        use std::time::Duration;
+        let state = |vpn, configured, dht| connection_state(vpn, configured, dht).0;
+        let fresh = Some(Duration::from_secs(30));
+        assert_eq!(state(None, true, 50), "disconnected"); // VPN profile, not connected
+        assert_eq!(state(None, false, 0), "disconnected"); // direct, no network
+        assert_eq!(state(None, false, 50), "online"); // direct
+        assert_eq!(state(Some((None, 0)), true, 0), "disconnected"); // no handshake yet
+        let stale = Some(Duration::from_secs(400));
+        assert_eq!(state(Some((stale, 5)), true, 50), "disconnected");
+        assert_eq!(state(Some((fresh, 5)), true, 0), "firewalled"); // no DHT nodes
+        assert_eq!(state(Some((fresh, 0)), true, 50), "firewalled"); // nobody reached in
+        assert_eq!(state(Some((fresh, 3)), true, 50), "online");
     }
 
     #[test]

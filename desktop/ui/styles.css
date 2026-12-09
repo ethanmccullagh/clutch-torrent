@@ -23,6 +23,7 @@
   --table-header-rule: #c4c8d4;
   --error: #b00020;
   --success: #2e7d32;
+  --warning: #b26a00;
   /* Light theme: the app bar is primary-coloured, with white buttons on it. */
   --bar: var(--primary);
   --on-bar: var(--on-primary);
@@ -53,6 +54,7 @@
   --table-header-rule: #474b57;
   --error: #cf6679;
   --success: #81c784;
+  --warning: #ffb74d;
   /* Dark theme: Material uses a surface-container app bar instead of a bright one. */
   --bar: #22252d;
   --on-bar: var(--on-surface);
@@ -63,6 +65,10 @@
 
 * {
   box-sizing: border-box;
+}
+/* The hidden attribute wins over display rules like .toolbar's flex. */
+[hidden] {
+  display: none !important;
 }
 html,
 body {
@@ -88,12 +94,16 @@ body {
 }
 .actions {
   display: flex;
+  align-items: center; /* not stretch: keeps the icon buttons square */
   gap: 0.5rem;
-  margin-left: auto; /* stays right when the toolbar is hidden (settings page) */
+  margin-left: auto; /* pushed to the right end of the bar */
 }
 .app-bar .button.contained {
   background: var(--bar-button);
   color: var(--on-bar-button);
+}
+.app-bar .button.text {
+  color: var(--on-bar);
 }
 .app-bar .button.outlined {
   color: var(--on-bar);
@@ -147,18 +157,34 @@ select:focus-visible {
 .toolbar .button {
   color: var(--on-bar);
 }
+.button.icon-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+/* Whole pixels at the icons' design size (24px grid): fractional sizes blur the edges. */
+.icon-only svg {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+.button.add {
+  padding: 0.45rem 0.75rem 0.45rem 0.5rem; /* toolbar-like, a little room for the fill */
+}
 .icon-button {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
 .icon-button svg {
-  width: 1.1rem;
-  height: 1.1rem;
+  flex-shrink: 0;
+  width: 18px; /* whole pixels (Material's 18px size): fractional sizes blur */
+  height: 18px;
   fill: currentColor;
-}
-.toolbar[hidden] {
-  display: none; /* display: flex above would override the hidden attribute */
 }
 
 /* ---- Torrent table ---- */
@@ -195,8 +221,7 @@ th {
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--table-header-rule);
 }
-/* Column resize handles (main.js). Once a column is resized, every column keeps a fixed width
-   and content that doesn't fit is cut off with an ellipsis. */
+/* Column resize handles (main.js). */
 /* A line on each header's right edge: where its resize handle is. */
 th {
   border-right: 1px solid var(--table-header-rule);
@@ -215,25 +240,43 @@ th {
   background: var(--divider);
   outline: none;
 }
-#torrents.resized {
+/* Fixed column widths, so they don't jump as speeds and statuses change every second. Name
+   takes the rest of the width at startup; after that only the last column follows the window
+   (main.js). Content that doesn't
+   fit is cut off with an ellipsis. */
+#torrents {
   table-layout: fixed;
+  /* Name gets at least ~12rem; narrower windows scroll sideways instead of squeezing it to a
+     letter per line. */
+  min-width: 70rem;
 }
-#torrents.resized th,
-#torrents.resized td {
+#torrents th,
+#torrents td {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The name column takes the spare width; other columns stay as narrow as their content. */
-th:first-child,
-td.name {
-  width: 100%;
-}
+#torrents th:nth-child(2) { width: 6rem; }     /* Size: "999.9 MB" */
+#torrents th:nth-child(3) { width: 9rem; }    /* Progress: the bar, its percentage inside */
+#torrents th:nth-child(4) { width: 8.75rem; }  /* Status: dot and "Downloading" */
+#torrents th:nth-child(5),
+#torrents th:nth-child(6) { width: 6.75rem; }  /* Down, Up: "999.9 KB/s" */
+#torrents th:nth-child(7),
+#torrents th:nth-child(8) { width: 4.5rem; }   /* Peers, Seeds */
+#torrents th:nth-child(9) { width: 5.25rem; }  /* Leeches */
+#torrents th:nth-child(10) { width: 4.5rem; }  /* Ratio */
 td.name {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Everything is left aligned. Columns whose values are usually much narrower than the header
+   word (a few digits under "Leeches") indent the values a little, so they sit under the middle
+   of the header text rather than at its left edge. Cell padding is 0.75rem. */
+#torrents td:nth-child(7) { padding-left: 1.35rem; }  /* Peers */
+#torrents td:nth-child(8) { padding-left: 1.15rem; }  /* Seeds */
+#torrents td:nth-child(9) { padding-left: 1.6rem; }   /* Leeches */
+#torrents td:nth-child(10) { padding-left: 1rem; }    /* Ratio */
+/* Numbers: equal-width digits, so they don't jitter as they change. */
 .num {
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 tbody tr:hover {
@@ -249,49 +292,46 @@ tbody tr:focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: -2px;
 }
-/* Styled by hand so the track follows the theme (the native one stays light in dark mode).
-   -webkit-: Tauri's WebKitGTK/WebKit; -moz-: Firefox, for previews. */
-progress {
-  appearance: none;
-  width: 8rem;
-  height: 0.4rem;
-  vertical-align: middle;
-  border: 0;
-  border-radius: 2px;
+/* Progress bar with the percentage inside (built in main.js). The fill is a full copy of the
+   bar in the status colour, clipped to the progress, so its label is drawn in --on-primary
+   over the fill and in --on-surface over the track. Not <progress>: it can't hold text. */
+.progress {
+  position: relative;
+  height: 1.25rem;
+  border-radius: 3px;
+  overflow: hidden;
   background: var(--divider);
+  --fill: var(--primary);
 }
-progress::-webkit-progress-bar {
-  background: var(--divider);
-  border-radius: 2px;
+.progress[data-status="seeding"] {
+  --fill: var(--success);
 }
-progress::-webkit-progress-value {
-  background: var(--primary);
-  border-radius: 2px;
+.progress[data-status="paused"],
+.progress[data-status="checking"] {
+  --fill: var(--on-surface-muted);
 }
-progress::-moz-progress-bar {
-  background: var(--primary);
-  border-radius: 2px;
+.progress[data-status="error"] {
+  --fill: var(--error);
 }
-/* The bar takes the status colour (main.js sets data-status). */
-progress[data-status="seeding"]::-webkit-progress-value {
-  background: var(--success);
+.progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+  clip-path: inset(0 calc(100% - var(--progress)) 0 0);
 }
-progress[data-status="seeding"]::-moz-progress-bar {
-  background: var(--success);
+.progress-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface);
 }
-progress[data-status="paused"]::-webkit-progress-value,
-progress[data-status="checking"]::-webkit-progress-value {
-  background: var(--on-surface-muted);
-}
-progress[data-status="paused"]::-moz-progress-bar,
-progress[data-status="checking"]::-moz-progress-bar {
-  background: var(--on-surface-muted);
-}
-progress[data-status="error"]::-webkit-progress-value {
-  background: var(--error);
-}
-progress[data-status="error"]::-moz-progress-bar {
-  background: var(--error);
+.progress-fill .progress-label {
+  color: var(--on-primary);
 }
 /* Zero speeds and peers: present but quiet, so the active numbers stand out. */
 .zero {
@@ -331,6 +371,24 @@ progress[data-status="error"]::-moz-progress-bar {
 }
 
 /* ---- Settings page ---- */
+/* Fills the window (the app bar is hidden here): no inset or rounding, unlike the torrent list. */
+#settings-view {
+  margin: 0;
+  border-radius: 0;
+  /* Header across the top; the tabs in a column on the left, the open panel beside them. */
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  column-gap: 2rem;
+}
+#settings-view .page-header {
+  grid-column: 1 / -1;
+}
+#settings-view [role="tabpanel"] {
+  grid-column: 2;
+  grid-row: 2;
+}
 .page {
   padding: 1rem 1.5rem 1.5rem;
 }
@@ -346,28 +404,40 @@ progress[data-status="error"]::-moz-progress-bar {
 }
 .tabs {
   display: flex;
-  margin: 1rem 0 0.5rem;
-  border-bottom: 1px solid var(--divider);
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 1rem;
+  align-self: start;
 }
+/* Like Material navigation drawer items: full width, sentence case, the selected one tinted. */
 [role="tab"] {
-  padding: 0.6rem 1.25rem;
+  padding: 0.6rem 1rem;
   font: inherit;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  text-align: left;
   color: var(--on-surface-muted);
   background: none;
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border-radius: var(--radius);
   cursor: pointer;
+}
+[role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+[role="tab"] svg {
+  flex-shrink: 0;
+  width: 20px; /* whole pixels: fractional sizes blur */
+  height: 20px;
+  fill: currentColor;
 }
 [role="tab"]:hover {
   background: var(--hover);
 }
 [role="tab"][aria-selected="true"] {
   color: var(--primary);
-  border-bottom-color: var(--primary);
+  background: var(--selected);
 }
 [role="tab"]:focus-visible,
 [role="tabpanel"]:focus-visible {
@@ -376,12 +446,17 @@ progress[data-status="error"]::-moz-progress-bar {
 }
 [role="tabpanel"] {
   max-width: 32rem;
-  padding-top: 0.75rem;
+  padding-top: 1rem; /* level with the first tab */
+}
+[role="tabpanel"] > :first-child,
+[role="tabpanel"] > form > :first-child {
+  margin-top: 0;
 }
 
 /* ---- Status bar ---- */
 .status-bar {
   display: flex;
+  align-items: center;
   gap: 1.5rem;
   padding: 0.4rem 1rem;
   background: var(--surface);
@@ -399,19 +474,41 @@ progress[data-status="error"]::-moz-progress-bar {
 .spacer {
   flex: 1;
 }
-.dot {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
+.status-icon {
+  display: inline-flex;
+  vertical-align: -0.2em;
+}
+.status-icon svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+.connection {
   margin-right: 0.4rem;
-  background: var(--error);
+  color: var(--on-surface-muted); /* until the first status arrives */
+  cursor: help;
 }
-.dot.idle {
-  background: var(--on-surface-muted);
+.vpn {
+  margin-right: 0.4rem;
+  color: var(--error);
 }
-.dot.on {
-  background: var(--success);
+.vpn.on {
+  color: var(--success);
+}
+.peers {
+  margin-right: 0.3rem;
+}
+.forwarded {
+  margin-left: 0.75rem;
+}
+.connection[data-state="online"] {
+  color: var(--success);
+}
+.connection[data-state="firewalled"] {
+  color: var(--warning);
+}
+.connection[data-state="disconnected"] {
+  color: var(--error);
 }
 
 /* ---- Snackbar ---- */
