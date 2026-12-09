@@ -12,16 +12,34 @@
   </head>
   <body>
     <header class="app-bar">
-      <img class="logo" src="icons/clutch-logo.svg" alt="" width="32" height="32" />
-      <h1>Clutch</h1>
-      <div class="actions">
-        <button id="open-add" class="button contained">Add torrent</button>
-        <button id="open-settings" class="button outlined">Settings</button>
+      <div class="app-bar-row">
+        <img class="logo" src="icons/clutch-logo.svg" alt="" width="32" height="32" />
+        <h1>Clutch</h1>
+        <div class="actions">
+          <button id="open-add" class="button contained">Add torrent</button>
+          <button id="open-settings" class="button outlined">Settings</button>
+        </div>
+      </div>
+      <!-- Acts on the selected torrent. Room for more actions as they're added. -->
+      <div id="toolbar" class="toolbar" role="toolbar" aria-label="Torrent actions">
+        <!-- Inline SVG icons: text glyphs like ⏸ render as emoji or boxes depending on fonts. -->
+        <button id="start-torrents" class="button text icon-button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Start
+        </button>
+        <button id="stop-torrents" class="button text icon-button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>Stop
+        </button>
+        <button id="remove-torrent" class="button text icon-button" disabled title="Downloaded files are kept">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" />
+          </svg>Remove
+        </button>
       </div>
     </header>
 
     <main id="torrents-view">
-      <table id="torrents">
+      <!-- A grid so rows can be selected (click, or Enter/Space on a focused row). -->
+      <table id="torrents" role="grid" aria-label="Torrents">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -31,7 +49,6 @@
             <th scope="col" class="num">Down</th>
             <th scope="col" class="num">Up</th>
             <th scope="col" class="num">Peers</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody id="torrent-rows"></tbody>
@@ -68,10 +85,10 @@
       <section id="panel-vpn" role="tabpanel" aria-labelledby="tab-vpn" tabindex="0" hidden>
         <form id="connection-form">
           <label for="profile">WireGuard profile</label>
-          <div class="field-row">
-            <select id="profile" required aria-describedby="profile-hint"></select>
-            <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
+          <select id="profile" required aria-describedby="profile-hint"></select>
+          <div class="field-actions">
             <button id="open-import" type="button" class="button outlined">Import config…</button>
+            <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
           </div>
           <p id="profile-hint" class="hint">
             Imported configs are kept by Clutch, with their private key in the system keyring.

@@ -537,6 +537,24 @@ async fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String
     }))
 }
 
+/// Stop (pause) or start torrents from the toolbar.
+#[tauri::command]
+async fn set_paused(app: tauri::AppHandle, ids: Vec<usize>, paused: bool) -> Result<(), String> {
+    let session = session(&app).await?;
+    for id in ids {
+        let Some(handle) = session.get(id.into()) else {
+            continue; // removed in the meantime
+        };
+        let result = if paused {
+            session.pause(&handle).await
+        } else {
+            session.unpause(&handle).await
+        };
+        result.map_err(|e| format!("{e:#}"))?;
+    }
+    Ok(())
+}
+
 /// Remove a torrent; its downloaded files are kept.
 #[tauri::command]
 async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), String> {
@@ -637,7 +655,8 @@ fn main() {
             delete_profile,
             add_torrent,
             list_torrents,
-            remove_torrent
+            remove_torrent,
+            set_paused
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri app");

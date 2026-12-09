@@ -13,6 +13,8 @@ const pending = [];
 let engineError = null;
 const EMPTY_TEXT = $("empty").textContent;
 let nextPendingId = 1;
+// The selected torrent's id (click a row), or null; the toolbar acts on it.
+let selectedId = null;
 
 const STATUS_LABELS = {
   pending: "Fetching metadata…",
@@ -43,15 +45,35 @@ function cell(text, className) {
 
 function renderTorrents() {
   const rows = $("torrent-rows");
+  // The rows are rebuilt every second: put keyboard focus back on the same control.
+  const focusKey = document.activeElement?.dataset.focusKey;
   rows.replaceChildren();
   for (const t of [...torrents, ...pending]) {
     const tr = document.createElement("tr");
+    if (t.status !== "pending") {
+      tr.tabIndex = 0;
+      tr.dataset.focusKey = `row-${t.id}`;
+      tr.setAttribute("aria-selected", t.id === selectedId);
+      // Clicking again unselects.
+      const choose = () => {
+        selectedId = t.id === selectedId ? null : t.id;
+        renderTorrents();
+      };
+      tr.addEventListener("click", choose);
+      tr.addEventListener("keydown", (event) => {
+        if (event.target === tr && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          choose();
+        }
+      });
+    }
     tr.append(cell(t.name, "name"), cell(t.size ? formatBytes(t.size) : "–", "num"));
 
     const progressCell = document.createElement("td");
     const bar = document.createElement("progress");
     bar.max = 1;
     bar.value = t.progress;
+    bar.dataset.status = t.status; // not a class: .error is the error-message style
     bar.setAttribute("aria-label", `${t.name} progress`);
     progressCell.append(bar, ` ${Math.floor(t.progress * 100)}%`);
     tr.append(progressCell);
@@ -60,30 +82,14 @@ function renderTorrents() {
     if (t.error) status.title = t.error;
     tr.append(
       status,
-      cell(`${formatBytes(t.down)}/s`, "num"),
-      cell(`${formatBytes(t.up)}/s`, "num"),
-      cell(String(t.peers), "num"),
+      cell(`${formatBytes(t.down)}/s`, t.down ? "num" : "num zero"),
+      cell(`${formatBytes(t.up)}/s`, t.up ? "num" : "num zero"),
+      cell(String(t.peers), t.peers ? "num" : "num zero"),
     );
-
-    const actions = document.createElement("td");
-    if (t.status !== "pending") {
-      const remove = document.createElement("button");
-      remove.className = "button text";
-      remove.textContent = "Remove";
-      remove.setAttribute("aria-label", `Remove ${t.name} (downloaded files are kept)`);
-      remove.addEventListener("click", async () => {
-        try {
-          await invoke("remove_torrent", { id: t.id });
-        } catch (error) {
-          notify(`Couldn't remove ${t.name}: ${error}`);
-        }
-        refreshTorrents();
-      });
-      actions.append(remove);
-    }
-    tr.append(actions);
     rows.append(tr);
   }
+  if (focusKey) rows.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
+  updateToolbar();
   $("empty").hidden = torrents.length + pending.length > 0;
   $("empty").textContent = engineError ?? EMPTY_TEXT;
   $("total-down").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.down, 0))}/s`;
@@ -98,8 +104,86 @@ async function refreshTorrents() {
     torrents = [];
     engineError = String(error);
   }
+  if (!torrents.some((t) => t.id === selectedId)) selectedId = null; // removed
   renderTorrents();
 }
+
+// ---- Resizable columns: drag a header's right edge, or focus it and press Left/Right ----
+const torrentTable = $("torrents");
+const headers = [...torrentTable.tHead.rows[0].cells];
+
+function resizeColumn(th, width) {
+  // The first resize fixes every column at its current width; the table is then as wide as
+  // its columns (scrolling sideways if needed) instead of stretching the Name column.
+  if (!torrentTable.classList.contains("resized")) {
+    const widths = headers.map((h) => h.offsetWidth);
+    headers.forEach((h, i) => (h.style.width = `${widths[i]}px`));
+    torrentTable.classList.add("resized");
+  }
+  th.style.width = `${Math.max(40, Math.round(width))}px`;
+  torrentTable.style.width = `${headers.reduce((sum, h) => sum + parseFloat(h.style.width), 0)}px`;
+}
+
+for (const th of headers) {
+  const handle = document.createElement("span");
+  handle.className = "col-resizer";
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.setAttribute("aria-label", `Resize the ${th.textContent.trim()} column`);
+  handle.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    const startX = event.clientX;
+    const startWidth = th.offsetWidth;
+    const move = (e) => resizeColumn(th, startWidth + e.clientX - startX);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), {
+      once: true,
+    });
+  });
+  handle.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    resizeColumn(th, th.offsetWidth + step);
+  });
+  th.append(handle);
+}
+
+// ---- Toolbar: acts on the selected torrent ----
+const STARTABLE = ["paused", "error"];
+const STOPPABLE = ["checking", "downloading", "seeding"];
+const selectedTorrent = () => torrents.find((t) => t.id === selectedId);
+
+function updateToolbar() {
+  const status = selectedTorrent()?.status;
+  $("start-torrents").disabled = !STARTABLE.includes(status);
+  $("stop-torrents").disabled = !STOPPABLE.includes(status);
+  $("remove-torrent").disabled = !status;
+}
+
+async function setPaused(paused) {
+  if (!selectedTorrent()) return;
+  try {
+    await invoke("set_paused", { ids: [selectedId], paused });
+  } catch (error) {
+    notify(`Couldn't ${paused ? "stop" : "start"} ${selectedTorrent()?.name}: ${error}`);
+  }
+  refreshTorrents();
+}
+$("start-torrents").addEventListener("click", () => setPaused(false));
+$("stop-torrents").addEventListener("click", () => setPaused(true));
+$("remove-torrent").addEventListener("click", async () => {
+  const torrent = selectedTorrent();
+  if (!torrent) return;
+  try {
+    await invoke("remove_torrent", { id: torrent.id });
+  } catch (error) {
+    notify(`Couldn't remove ${torrent.name}: ${error}`);
+  }
+  refreshTorrents();
+});
 
 // ---- Snackbar: messages that outlive a dialog, e.g. an add that failed later ----
 let snackbarTimer;
@@ -126,6 +210,7 @@ let savedProxyPort;
 function showSettings(open) {
   $("settings-view").hidden = !open;
   $("torrents-view").hidden = open;
+  $("toolbar").hidden = open;
   (open ? $("tab-general") : $("open-settings")).focus();
 }
 $("open-settings").addEventListener("click", async () => {

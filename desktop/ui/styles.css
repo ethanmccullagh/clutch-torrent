@@ -15,6 +15,12 @@
   --on-surface-muted: #5a6072;
   --divider: #dfe3ee;
   --hover: rgb(31 79 216 / 0.05);
+  --selected: rgb(31 79 216 / 0.12);
+  /* Torrent list, Material 3 roles: rows on `surface`; the column header row on a
+     surface-container-high tone with on-surface-variant text; its lines in outline-variant. */
+  --table-header: #e6e9f2;
+  --on-table-header: #434856;
+  --table-header-rule: #c4c8d4;
   --error: #b00020;
   --success: #2e7d32;
   /* Light theme: the app bar is primary-coloured, with white buttons on it. */
@@ -23,6 +29,7 @@
   --bar-button: #ffffff;
   --on-bar-button: var(--primary);
   --bar-outline: rgb(255 255 255 / 0.7);
+  --bar-divider: rgb(255 255 255 / 0.2);
 }
 /* Dark is the default: plain :root here, so it also applies before theme.js runs. */
 :root,
@@ -39,14 +46,21 @@
   --on-surface-muted: #a0a5b4;
   --divider: #30333d;
   --hover: rgb(143 169 242 / 0.08);
+  --selected: rgb(143 169 242 / 0.18);
+  /* Dark: the header row is surface-container-highest, lighter than both the rows and the
+     app bar (surface-container), so it reads as its own band between them. */
+  --table-header: #30333c;
+  --on-table-header: #c4c7d2;
+  --table-header-rule: #474b57;
   --error: #cf6679;
   --success: #81c784;
-  /* Dark theme: Material uses a surface-coloured app bar instead of a bright one. */
-  --bar: #252832;
+  /* Dark theme: Material uses a surface-container app bar instead of a bright one. */
+  --bar: #22252d;
   --on-bar: var(--on-surface);
   --bar-button: var(--primary);
   --on-bar-button: var(--on-primary);
-  --bar-outline: var(--divider);
+  --bar-outline: #5a5f6e;
+  --bar-divider: #363a45;
 }
 
 * {
@@ -67,13 +81,14 @@ body {
 
 /* ---- App bar ---- */
 .app-bar {
+  background: var(--bar);
+  color: var(--on-bar);
+}
+.app-bar-row {
   display: flex;
   align-items: center;
   gap: 1rem;
   padding: 0.75rem 1rem;
-  background: var(--bar);
-  color: var(--on-bar);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.2);
 }
 .logo {
   display: block;
@@ -135,15 +150,41 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* ---- Toolbar (torrent actions): the app bar's second row ---- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  border-top: 1px solid var(--bar-divider);
+}
+.toolbar .button {
+  color: var(--on-bar);
+}
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.icon-button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+}
+.toolbar[hidden] {
+  display: none; /* display: flex above would override the hidden attribute */
+}
+
 /* ---- Torrent table ---- */
 main {
   flex: 1;
   overflow: auto;
   scrollbar-color: var(--on-surface-muted) var(--surface);
-  margin: 1rem;
-  background: var(--surface);
+  /* A panel inset from the app bar and window edges: the strip of page background around it
+     separates it from the bar (no shadow needed). overflow clips the corners. */
+  margin: 0.5rem;
   border-radius: var(--radius);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  background: var(--surface);
 }
 table {
   width: 100%;
@@ -158,11 +199,43 @@ td {
 }
 th {
   font-weight: 500;
-  color: var(--on-surface-muted);
+  color: var(--on-table-header);
   font-size: 0.8rem;
   position: sticky;
   top: 0;
-  background: var(--surface);
+  background: var(--table-header);
+  /* The line is a shadow, not border-bottom: collapsed borders scroll away from sticky cells
+     in WebKit. So no border-bottom here, or there would be two lines. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--table-header-rule);
+}
+/* Column resize handles (main.js). Once a column is resized, every column keeps a fixed width
+   and content that doesn't fit is cut off with an ellipsis. */
+/* A line on each header's right edge: where its resize handle is. */
+th {
+  border-right: 1px solid var(--table-header-rule);
+}
+.col-resizer {
+  position: absolute; /* th is sticky, so positioned */
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.col-resizer:hover,
+.col-resizer:focus-visible {
+  background: var(--divider);
+  outline: none;
+}
+#torrents.resized {
+  table-layout: fixed;
+}
+#torrents.resized th,
+#torrents.resized td {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The name column takes the spare width; other columns stay as narrow as their content. */
 th:first-child,
@@ -179,6 +252,16 @@ td.name {
 }
 tbody tr:hover {
   background: var(--hover);
+}
+tbody tr[aria-selected="true"] {
+  background: var(--selected);
+}
+tbody tr[tabindex] {
+  cursor: pointer;
+}
+tbody tr:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: -2px;
 }
 /* Styled by hand so the track follows the theme (the native one stays light in dark mode).
    -webkit-: Tauri's WebKitGTK/WebKit; -moz-: Firefox, for previews. */
@@ -202,6 +285,45 @@ progress::-webkit-progress-value {
 progress::-moz-progress-bar {
   background: var(--primary);
   border-radius: 2px;
+}
+/* The bar takes the status colour (main.js sets data-status). */
+progress[data-status="seeding"]::-webkit-progress-value {
+  background: var(--success);
+}
+progress[data-status="seeding"]::-moz-progress-bar {
+  background: var(--success);
+}
+progress[data-status="paused"]::-webkit-progress-value,
+progress[data-status="checking"]::-webkit-progress-value {
+  background: var(--on-surface-muted);
+}
+progress[data-status="paused"]::-moz-progress-bar,
+progress[data-status="checking"]::-moz-progress-bar {
+  background: var(--on-surface-muted);
+}
+progress[data-status="error"]::-webkit-progress-value {
+  background: var(--error);
+}
+progress[data-status="error"]::-moz-progress-bar {
+  background: var(--error);
+}
+/* Zero speeds and peers: present but quiet, so the active numbers stand out. */
+.zero {
+  color: var(--on-surface-muted);
+}
+/* A dot in the status colour, so states can be told apart at a glance. */
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.05em;
+}
+.status.downloading {
+  color: var(--primary);
 }
 .status.seeding,
 .status.completed {
@@ -267,7 +389,8 @@ progress::-moz-progress-bar {
   outline-offset: 2px;
 }
 [role="tabpanel"] {
-  max-width: 28rem;
+  max-width: 32rem;
+  padding-top: 0.75rem;
 }
 
 /* ---- Status bar ---- */
@@ -379,16 +502,30 @@ input:focus,
 select:focus {
   border-color: var(--primary);
 }
-.field-row {
+.field-actions {
   display: flex;
   gap: 0.5rem;
-  align-items: center;
+  margin-top: 0.5rem;
 }
-.field-row select {
-  flex: 1;
+/* Native file inputs draw a grey box and an unthemed button: match the app's buttons. */
+input[type="file"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-surface-muted);
 }
-.field-row .button {
-  white-space: nowrap;
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.45rem 1rem;
+  font: inherit;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  cursor: pointer;
 }
 .or {
   margin: 0.75rem 0 0;
