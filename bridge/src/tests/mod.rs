@@ -79,6 +79,7 @@ async fn start_env() -> TestEnv {
     let (control_sender, control_receiver) = mpsc::channel::<ProxyMessage>(100);
 
     let (tunn, endpoint) = setup_tunnel(conf.clone());
+    let tunn = std::sync::Arc::new(tokio::sync::Mutex::new(tunn));
     spawn_boring_threads(tunn, endpoint, vpn_receiver, tunnel_sender)
         .await
         .expect("Failed to spawn boring threads");
