@@ -35,7 +35,8 @@ the crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target
 │   │       └── udp_trackers.rs  strips udp:// trackers before adding a torrent
 │   └── ui/               frontend: plain HTML/JS/CSS, no npm
 ├── scripts/              install-desktop-entry.sh (Linux taskbar icon for dev builds)
-├── README.md             what it is, how to run it
+├── README.md             what it is, for users
+├── DEVELOPMENT.md        how to build, run and test it
 ├── PACKET_FLOW.md        how a packet gets from the torrent client to the WireGuard server
 └── CLAUDE.md             rules for working on the code
 ```
