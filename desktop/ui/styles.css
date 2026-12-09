@@ -29,7 +29,6 @@
   --bar-button: #ffffff;
   --on-bar-button: var(--primary);
   --bar-outline: rgb(255 255 255 / 0.7);
-  --bar-divider: rgb(255 255 255 / 0.2);
 }
 /* Dark is the default: plain :root here, so it also applies before theme.js runs. */
 :root,
@@ -60,7 +59,6 @@
   --bar-button: var(--primary);
   --on-bar-button: var(--on-primary);
   --bar-outline: #5a5f6e;
-  --bar-divider: #363a45;
 }
 
 * {
@@ -81,27 +79,17 @@ body {
 
 /* ---- App bar ---- */
 .app-bar {
-  background: var(--bar);
-  color: var(--on-bar);
-}
-.app-bar-row {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 0.75rem 1rem;
-}
-.logo {
-  display: block;
-}
-.app-bar h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
-  flex: 1;
+  padding: 0.5rem;
+  background: var(--bar);
+  color: var(--on-bar);
 }
 .actions {
   display: flex;
   gap: 0.5rem;
+  margin-left: auto; /* stays right when the toolbar is hidden (settings page) */
 }
 .app-bar .button.contained {
   background: var(--bar-button);
@@ -150,13 +138,11 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---- Toolbar (torrent actions): the app bar's second row ---- */
+/* ---- Toolbar (torrent actions): the left part of the app bar ---- */
 .toolbar {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0 0.5rem;
-  border-top: 1px solid var(--bar-divider);
 }
 .toolbar .button {
   color: var(--on-bar);

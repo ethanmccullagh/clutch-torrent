@@ -11,15 +11,10 @@
     <script src="main.js" defer></script>
   </head>
   <body>
+    <!-- One bar: torrent actions left, app actions right. No logo or name: the window's own
+         title bar shows them on every platform. -->
     <header class="app-bar">
-      <div class="app-bar-row">
-        <img class="logo" src="icons/clutch-logo.svg" alt="" width="32" height="32" />
-        <h1>Clutch</h1>
-        <div class="actions">
-          <button id="open-add" class="button contained">Add torrent</button>
-          <button id="open-settings" class="button outlined">Settings</button>
-        </div>
-      </div>
+      <h1 class="visually-hidden">Clutch</h1>
       <!-- Acts on the selected torrent. Room for more actions as they're added. -->
       <div id="toolbar" class="toolbar" role="toolbar" aria-label="Torrent actions">
         <!-- Inline SVG icons: text glyphs like ⏸ render as emoji or boxes depending on fonts. -->
@@ -34,6 +29,10 @@
             <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" />
           </svg>Remove
         </button>
+      </div>
+      <div class="actions">
+        <button id="open-add" class="button contained">Add torrent</button>
+        <button id="open-settings" class="button outlined">Settings</button>
       </div>
     </header>
 

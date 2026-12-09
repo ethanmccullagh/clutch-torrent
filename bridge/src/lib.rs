@@ -59,8 +59,11 @@ impl Bridge {
     /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
     /// `bind_socks`). Errors a user can fix are returned; port forwarding problems are in
     /// `mapping` instead, as it keeps retrying. A malformed config still panics in `setup.rs`.
-    pub async fn start(conf: Ini, port_forwarding: bool, socks: Arc<TcpListener>) -> Result<Bridge> {
-
+    pub async fn start(
+        conf: Ini,
+        port_forwarding: bool,
+        socks: Arc<TcpListener>,
+    ) -> Result<Bridge> {
         let (vpn_sender, vpn_receiver) = mpsc::unbounded_channel::<Vec<u8>>();
         let (device_sender, device_receiver) = mpsc::channel::<Vec<u8>>(100);
         let (control_sender, control_receiver) = mpsc::channel::<ProxyMessage>(100);
