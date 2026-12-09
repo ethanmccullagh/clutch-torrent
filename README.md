@@ -1,6 +1,10 @@
-# Clutch
+<p align="center">
+  <img src="desktop/ui/icons/clutch-logo.svg" alt="Clutch logo" width="128" height="128">
+</p>
 
-A torrent client with its own built-in VPN connection.
+<h1 align="center">Clutch</h1>
+
+<p align="center">A torrent client with its own built-in VPN connection.</p>
 
 Clutch connects to your WireGuard VPN by itself and sends all of its torrent traffic through
 it, and only its torrent traffic. The rest of your computer stays on your normal connection: no
