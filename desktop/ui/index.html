@@ -72,8 +72,14 @@
         <form id="connection-form">
           <label for="config-path">WireGuard config file</label>
           <input id="config-path" required placeholder="/path/to/wireguard.conf" />
-          <label for="forward-port">Listen port to forward (optional)</label>
-          <input id="forward-port" type="number" min="1" max="65535" placeholder="e.g. 6881" />
+          <label class="choice">
+            <input id="port-forwarding" type="checkbox" aria-describedby="port-forwarding-hint" />
+            Port forwarding
+          </label>
+          <p id="port-forwarding-hint" class="hint">
+            Asks the VPN server for a port so other peers can connect to you. Needs a server that
+            supports it (Proton: P2P servers).
+          </p>
           <p id="connection-error" class="error" role="alert"></p>
           <div class="dialog-actions">
             <button id="stop" type="button" class="button outlined" disabled>Disconnect</button>

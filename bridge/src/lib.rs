@@ -18,11 +18,11 @@ mod tests;
 
 use anyhow::{Context, Result};
 use ini::Ini;
-use port_forward::Mapping;
+use port_forward::Forwarding;
 use schema::ProxyMessage;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::{AbortHandle, JoinSet};
 
 pub const DEFAULT_SOCKS_PORT: u16 = 1080;
@@ -50,18 +50,19 @@ pub struct Bridge {
     /// Engine and SOCKS5 server; each yields its name when it stops.
     tasks: JoinSet<&'static str>,
     tunnel_tasks: Vec<AbortHandle>,
-    /// The port mapping, if forwarding was requested. Proton keeps the public port across
-    /// renewals; a change is only logged, not reflected here.
-    pub mapping: Option<Mapping>,
+    /// The port mapping (or why there is none yet), if forwarding was requested; follows every
+    /// change. The torrent client must listen on 127.0.0.1:<tcp_port> and announce that port.
+    pub mapping: Option<watch::Receiver<Forwarding>>,
 }
 
 impl Bridge {
     /// Start everything, serving SOCKS5 on `socks` (from `bind_socks`). Errors a user can fix
-    /// (bad config path, port forwarding refused) are returned. A malformed config file still
+    /// (bad config path) are returned; port forwarding problems are in `mapping` instead, as it
+    /// keeps retrying. A malformed config file still
     /// panics in `setup.rs`.
     pub async fn start(
         config_path: &str,
-        forward_port: Option<u16>,
+        port_forwarding: bool,
         socks: Arc<TcpListener>,
     ) -> Result<Bridge> {
         let conf = Ini::load_from_file(config_path)
@@ -91,14 +92,11 @@ impl Bridge {
                 .await;
             "engine"
         });
-        if let Some(port) = forward_port {
-            let mapping = port_forward::start_port_forward(control_sender.clone(), port)
-                .await
-                .context("port forwarding failed")?;
-            bridge.mapping = Some(mapping);
-        }
+        bridge.mapping =
+            port_forwarding.then(|| port_forward::start_port_forward(control_sender.clone()));
+        let inbound_port = port_forwarding.then_some(port_forward::TUNNEL_PORT);
         bridge.tasks.spawn(async move {
-            if let Err(e) = socks5::serve(socks, control_sender, forward_port).await {
+            if let Err(e) = socks5::serve(socks, control_sender, inbound_port).await {
                 eprintln!("SOCKS5 server failed: {e}");
             }
             "SOCKS5 server"

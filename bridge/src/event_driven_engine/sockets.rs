@@ -1,6 +1,6 @@
 use super::device::{QueueDevice, MTU};
 use crate::schema::{ConnectMessage, SocketReadChannel, WriteMessage};
-use crate::setup::{dns_server, setup_engine};
+use crate::setup::{dns_server, setup_engine, TRACE_PACKETS};
 use bytes::Bytes;
 use ini::Ini;
 use smoltcp::iface::{Interface, SocketHandle, SocketSet};
@@ -297,7 +297,9 @@ impl Engine {
         }
 
         for handle in dead {
-            eprintln!("Socket {} reader gone, pruned", handle);
+            if *TRACE_PACKETS {
+                eprintln!("Socket {} reader gone, pruned", handle); // every normal close
+            }
             self.sockets.remove(handle);
             if let Some(port) = self
                 .connections
@@ -497,7 +499,10 @@ impl Engine {
         };
         // SocketSet::get_mut panics on a removed handle or the wrong socket type.
         let Some(conn) = self.connections.get_mut(&handle) else {
-            eprintln!("Write to unknown socket {}, dropped", handle);
+            if *TRACE_PACKETS {
+                // Routine: a write that raced its socket's close.
+                eprintln!("Write to unknown socket {}, dropped", handle);
+            }
             return;
         };
         if conn.kind != kind {

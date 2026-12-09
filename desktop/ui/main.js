@@ -223,14 +223,14 @@ function showStatus(status) {
   $("socks-addr").textContent = status.socksAddr ?? "unavailable";
   const samePort = status.publicTcpPort === status.publicUdpPort;
   $("public-port").textContent = !status.publicIp
-    ? "–"
+    ? status.forwardingError ? `– (retrying: ${status.forwardingError})` : "–"
     : samePort
       ? `${status.publicIp}:${status.publicTcpPort}`
       : `${status.publicIp}: TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
   $("start").disabled = status.running;
   $("stop").disabled = !status.running;
   $("config-path").disabled = status.running;
-  $("forward-port").disabled = status.running;
+  $("port-forwarding").disabled = status.running;
 }
 
 async function callBridge(command, args) {
@@ -246,20 +246,21 @@ async function callBridge(command, args) {
 $("connection-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("start").disabled = true; // connecting takes a moment (handshake, port mapping)
-  const port = $("forward-port").value;
   callBridge("start_bridge", {
     configPath: $("config-path").value,
-    forwardPort: port ? Number(port) : null,
+    portForwarding: $("port-forwarding").checked,
   });
 });
 $("stop").addEventListener("click", () => callBridge("stop_bridge"));
 
 refreshTorrents();
 setInterval(refreshTorrents, 1000);
+// Port forwarding finishes, retries and changes in the background.
+setInterval(() => invoke("bridge_status").then(showStatus), 2000);
 // Fill the VPN tab with the values from the last successful connect.
 invoke("get_settings").then((settings) => {
   $("config-path").value = settings.configPath;
-  $("forward-port").value = settings.forwardPort ?? "";
+  $("port-forwarding").checked = settings.portForwarding;
 });
 // Waits until the startup auto-connect has finished.
 invoke("bridge_status").then((status) => {

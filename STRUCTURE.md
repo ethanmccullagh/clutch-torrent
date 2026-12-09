@@ -11,7 +11,7 @@ the crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target
 │   ├── Cargo.toml
 │   └── src/
 │       ├── lib.rs            `Bridge::start`/`stop`, `bind_socks`, `refuse_connections`
-│       ├── main.rs           CLI (`cargo run -- <conf> [--forward <port>]`)
+│       ├── main.rs           CLI (`cargo run -- <conf> [--forward]`)
 │       ├── setup.rs          reads the WireGuard .conf, builds the tunnel and smoltcp interface
 │       ├── boringthreads.rs  boringtun encrypt/decrypt tasks, UDP to the WireGuard server
 │       ├── event_driven_engine/

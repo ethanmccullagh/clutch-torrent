@@ -23,15 +23,15 @@ cargo run -- path/to/wireguard.conf   # defaults to cachy3-CA-1208.conf
 
 Then point your client at the SOCKS5 proxy `127.0.0.1:1080`.
 
-To accept incoming connections (seeding), pass the client's listen port. The bridge maps a port on the VPN server with NAT-PMP, keeps the mapping alive, forwards incoming TCP to `127.0.0.1:<port>`, and delivers incoming UDP through the client's SOCKS5 UDP association. Set the client's announced port to the public port it prints:
+To accept incoming connections (seeding), pass `--forward`. The bridge asks the VPN server for a port with NAT-PMP (like `natpmpc`), keeps the mapping alive, forwards incoming TCP to `127.0.0.1:<public port>`, and delivers incoming UDP through the client's SOCKS5 UDP association. Set the client's listen and announced port to the public port it prints:
 
 ```sh
-cargo run -- path/to/wireguard.conf --forward 6881
+cargo run -- path/to/wireguard.conf --forward
 ``` Set `TRACE_PACKETS=1` to print every packet.
 
 ## Desktop app: Clutch
 
-Clutch is a Tauri app in `desktop/src-tauri/` with a plain HTML/JS frontend in `desktop/ui/` (no npm build step): the base of a torrent client. It has a single torrent list, an add-torrent dialog (magnet link or .torrent file), and a settings page with two tabs: General (light/dark theme, proxy port) and VPN (starts and stops the bridge, with optional port forwarding); the status bar shows the VPN state, proxy address and announced port. There is no torrent engine yet, so the torrent list and add dialog don't do anything. Clutch keeps its proxy port (Settings, default 1080) reserved for as long as it runs, so no other program can take it, and refuses connections on it while the VPN is disconnected instead of letting them go direct.
+Clutch is a Tauri app in `desktop/src-tauri/` with a plain HTML/JS frontend in `desktop/ui/` (no npm build step): the base of a torrent client. It has a single torrent list, an add-torrent dialog (magnet link or .torrent file), and a settings page with two tabs: General (light/dark theme, proxy port) and VPN (starts and stops the bridge, with port forwarding on by default: the torrent engine listens on the port the VPN server gives and announces it); the status bar shows the VPN state, proxy address and announced port. There is no torrent engine yet, so the torrent list and add dialog don't do anything. Clutch keeps its proxy port (Settings, default 1080) reserved for as long as it runs, so no other program can take it, and refuses connections on it while the VPN is disconnected instead of letting them go direct.
 
 ```sh
 cargo tauri dev      # run it (needs tauri-cli: cargo install tauri-cli)

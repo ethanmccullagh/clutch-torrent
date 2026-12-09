@@ -18,9 +18,11 @@ use tokio::net::TcpListener;
 struct Settings {
     /// The bridge's SOCKS5 port on 127.0.0.1.
     proxy_port: u16,
-    /// WireGuard config and forward port from the last successful connect.
+    /// WireGuard config and port forwarding choice from the last successful connect.
     config_path: String,
-    forward_port: Option<u16>,
+    port_forwarding: bool,
+    /// The last port the VPN server forwarded; the torrent engine starts on it.
+    forwarded_port: Option<u16>,
     /// "light" or "dark". Given to the page before it loads (see `main`), so there's no flash.
     theme: String,
 }
@@ -30,7 +32,8 @@ impl Default for Settings {
         Self {
             proxy_port: DEFAULT_SOCKS_PORT,
             config_path: String::new(),
-            forward_port: None,
+            port_forwarding: true,
+            forwarded_port: None,
             theme: "dark".into(),
         }
     }
@@ -92,8 +95,10 @@ struct Status {
     socks_addr: Option<String>,
     proxy_error: Option<String>,
     auto_connect_error: Option<String>,
-    /// Public address and ports to announce, when port forwarding is on.
+    /// Public address and ports to announce, when port forwarding is on and granted.
     public_ip: Option<String>,
+    /// Why there is no port yet (forwarding keeps retrying).
+    forwarding_error: Option<String>,
     public_tcp_port: Option<u16>,
     public_udp_port: Option<u16>,
 }
@@ -104,25 +109,32 @@ fn socks_port(state: &AppState) -> Option<u16> {
 }
 
 fn status(state: &AppState, slot: &BridgeSlot) -> Status {
-    let mapping = slot.running.as_ref().and_then(|b| b.mapping);
+    let forwarding = slot
+        .running
+        .as_ref()
+        .and_then(|b| Some(b.mapping.as_ref()?.borrow().clone()));
+    let mapping = forwarding.as_ref().and_then(|f| f.as_ref().ok());
     Status {
         running: slot.running.is_some(),
         socks_addr: socks_port(state).map(|port| format!("127.0.0.1:{port}")),
         proxy_error: state.socks.as_ref().err().cloned(),
         auto_connect_error: slot.auto_connect_error.clone(),
         public_ip: mapping.map(|m| m.public_ip.to_string()),
+        forwarding_error: forwarding.as_ref().and_then(|f| f.as_ref().err().cloned()),
         public_tcp_port: mapping.map(|m| m.tcp_port),
         public_udp_port: mapping.map(|m| m.udp_port),
     }
 }
 
-/// Start the bridge if it isn't running, and remember the config and forward port once it is.
+/// Start the bridge if it isn't running, and remember the config and port forwarding choice once
+/// it is.
 async fn connect(
-    state: &AppState,
+    app: &tauri::AppHandle,
     slot: &mut BridgeSlot,
     config_path: String,
-    forward_port: Option<u16>,
+    port_forwarding: bool,
 ) -> Result<(), String> {
+    let state = app.state::<AppState>();
     let socks = state.socks.clone()?;
     if slot.running.is_some() {
         return Ok(());
@@ -134,20 +146,25 @@ async fn connect(
     let listener = socks.clone();
     let path = config_path.clone();
     let started = tauri::async_runtime::spawn(async move {
-        Bridge::start(&path, forward_port, listener).await
+        Bridge::start(&path, port_forwarding, listener).await
     })
     .await
     .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
     .and_then(|r| r.map_err(|e| format!("{e:#}")));
     match started {
         Ok(bridge) => {
+            let mapping = bridge.mapping.clone();
             slot.running = Some(bridge);
             slot.auto_connect_error = None;
             let mut settings = Settings::load(&state.settings_path);
             settings.config_path = config_path;
-            settings.forward_port = forward_port;
+            settings.port_forwarding = port_forwarding;
             if let Err(e) = settings.save(&state.settings_path) {
                 eprintln!("{e}"); // connected anyway; only the remembered values are lost
+            }
+            // After the save above: this task saves settings too.
+            if let Some(mapping) = mapping {
+                tauri::async_runtime::spawn(follow_forwarded_port(app.clone(), mapping));
             }
             Ok(())
         }
@@ -158,14 +175,53 @@ async fn connect(
     }
 }
 
+/// Point the torrent engine at the forwarded port once granted and whenever it changes, until
+/// the bridge stops (the mapping's sender goes with it).
+async fn follow_forwarded_port(
+    app: tauri::AppHandle,
+    mut mapping: tokio::sync::watch::Receiver<native::port_forward::Forwarding>,
+) {
+    loop {
+        let port = mapping
+            .borrow_and_update()
+            .as_ref()
+            .ok()
+            .map(|m| m.tcp_port);
+        if let Some(port) = port {
+            use_forwarded_port(&app, port).await;
+        }
+        if mapping.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Save `port` for the next start and point the torrent engine at it.
+async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
+    let state = app.state::<AppState>();
+    let mut settings = Settings::load(&state.settings_path);
+    if settings.forwarded_port != Some(port) {
+        settings.forwarded_port = Some(port);
+        if let Err(e) = settings.save(&state.settings_path) {
+            eprintln!("{e}"); // only the next start's port is lost
+        }
+    }
+    if let Some(engine) = app.try_state::<torrents::Engine>() {
+        if let Err(e) = engine.use_port(port).await {
+            eprintln!("{e:#}");
+        }
+    }
+}
+
 #[tauri::command]
 async fn start_bridge(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     config_path: String,
-    forward_port: Option<u16>,
+    port_forwarding: bool,
 ) -> Result<Status, String> {
     let mut slot = state.bridge.lock().await;
-    connect(&state, &mut slot, config_path, forward_port).await?;
+    connect(&app, &mut slot, config_path, port_forwarding).await?;
     Ok(status(&state, &slot))
 }
 
@@ -195,7 +251,7 @@ struct SettingsView {
     /// Port in use now, if it could be bound.
     active_proxy_port: Option<u16>,
     config_path: String,
-    forward_port: Option<u16>,
+    port_forwarding: bool,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
@@ -204,7 +260,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         proxy_port: settings.proxy_port,
         active_proxy_port: socks_port(state),
         config_path: settings.config_path,
-        forward_port: settings.forward_port,
+        port_forwarding: settings.port_forwarding,
     }
 }
 
@@ -242,7 +298,7 @@ async fn add_torrent(
     magnet: Option<String>,
     torrent_file: Option<Vec<u8>>,
 ) -> Result<(), String> {
-    let session = session(&app)?;
+    let session = session(&app).await?;
     let add = match (magnet, torrent_file) {
         (Some(magnet), _) => librqbit::AddTorrent::from_url(magnet),
         (None, Some(bytes)) => librqbit::AddTorrent::from_bytes(bytes),
@@ -270,16 +326,18 @@ struct TorrentView {
     peers: u32,
 }
 
-fn session(app: &tauri::AppHandle) -> Result<State<'_, Arc<librqbit::Session>>, String> {
+async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, String> {
     // Not managed when the proxy port couldn't be bound (see setup).
-    app.try_state()
-        .ok_or_else(|| "torrent engine not running: the proxy port couldn't be bound".into())
+    let engine = app
+        .try_state::<torrents::Engine>()
+        .ok_or("torrent engine not running: the proxy port couldn't be bound")?;
+    Ok(engine.session().await)
 }
 
 #[tauri::command]
-fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String> {
+async fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String> {
     use librqbit::TorrentStatsState as S;
-    Ok(session(&app)?.with_torrents(|torrents| {
+    Ok(session(&app).await?.with_torrents(|torrents| {
         torrents
             .map(|(id, t)| {
                 let stats = t.stats();
@@ -313,7 +371,8 @@ fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String> {
 /// Remove a torrent; its downloaded files are kept.
 #[tauri::command]
 async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), String> {
-    session(&app)?
+    session(&app)
+        .await?
         .delete(id.into(), false)
         .await
         .map_err(|e| format!("{e:#}"))
@@ -353,12 +412,14 @@ fn main() {
                     let download_dir = app.path().download_dir()?.join("Clutch");
                     // The torrent list, kept between sessions.
                     let saved = app.path().app_data_dir()?.join("session");
-                    let session = tauri::async_runtime::block_on(torrents::start_session(
+                    let forwarded = settings.forwarded_port.filter(|_| settings.port_forwarding);
+                    let engine = tauri::async_runtime::block_on(torrents::Engine::start(
                         download_dir,
                         Some(saved),
                         port,
+                        forwarded,
                     ))?;
-                    app.manage(session);
+                    app.manage(engine);
                 }
                 Err(e) => eprintln!("proxy port unavailable, torrent engine not started: {e}"),
             }
@@ -367,12 +428,19 @@ fn main() {
             // Connect with the last config that worked. The lock is taken here, before any
             // command can run, so the page's first bridge_status waits for the result.
             if socks_ok && !settings.config_path.is_empty() {
-                let mut slot = bridge.clone().try_lock_owned().expect("nothing else holds it yet");
+                let mut slot = bridge
+                    .clone()
+                    .try_lock_owned()
+                    .expect("nothing else holds it yet");
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let state = app.state::<AppState>();
-                    let result =
-                        connect(&state, &mut slot, settings.config_path, settings.forward_port).await;
+                    let result = connect(
+                        &app,
+                        &mut slot,
+                        settings.config_path,
+                        settings.port_forwarding,
+                    )
+                    .await;
                     if let Err(e) = result {
                         eprintln!("auto-connect failed: {e}");
                         slot.auto_connect_error = Some(e);
@@ -413,15 +481,18 @@ mod tests {
         let mut settings = Settings::load(&path);
         assert_eq!(settings.proxy_port, 1081);
         assert_eq!(settings.config_path, "");
-        assert_eq!(settings.forward_port, None);
+        assert!(settings.port_forwarding);
+        assert_eq!(settings.forwarded_port, None);
 
         settings.config_path = "/etc/wg.conf".into();
-        settings.forward_port = Some(6881);
+        settings.port_forwarding = false;
+        settings.forwarded_port = Some(42351);
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path);
         std::fs::remove_file(&path).unwrap();
         assert_eq!(loaded.proxy_port, 1081);
         assert_eq!(loaded.config_path, "/etc/wg.conf");
-        assert_eq!(loaded.forward_port, Some(6881));
+        assert!(!loaded.port_forwarding);
+        assert_eq!(loaded.forwarded_port, Some(42351));
     }
 }
