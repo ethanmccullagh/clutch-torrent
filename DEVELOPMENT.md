@@ -1,0 +1,112 @@
+# Development
+
+How Clutch is built, run and tested. For what it is and how to use it, see [README.md](README.md);
+for where the code lives, [STRUCTURE.md](STRUCTURE.md); for how a packet travels through the
+tunnel, [PACKET_FLOW.md](PACKET_FLOW.md).
+
+Clutch has two parts: the **bridge**, a userspace WireGuard client that exposes the tunnel as a
+local SOCKS5 proxy, and the **app**, a Tauri torrent client that sends all its traffic through
+the bridge. No root, no TUN device, no kernel module: traffic is encrypted with
+[boringtun](https://github.com/cloudflare/boringtun) and routed through a
+[smoltcp](https://github.com/smoltcp-rs/smoltcp) TCP/IP stack running entirely in-process.
+
+## The bridge
+
+The bridge is the `native` crate in `bridge/` (code in `bridge/src/`).
+
+```
+app ──SOCKS5──> socks5.rs ──ProxyMessage──> event_driven_engine (smoltcp) ──IP packets──> boringthreads.rs (boringtun) ──UDP──> WireGuard peer
+```
+
+- **`setup.rs`** reads a standard WireGuard `.conf` file and builds the boringtun tunnel and smoltcp interface.
+- **`boringthreads.rs`** runs async tasks that encrypt and decrypt packets and exchange them with the peer over UDP.
+- **`event_driven_engine/`** is a tokio task that owns the smoltcp stack. It sleeps until a tunnel packet, a `ProxyMessage` (see `schema.rs`), a reader wake-up, or a smoltcp timer arrives, then moves data until nothing more can move. It manages TCP, UDP and ICMP sockets, queues TCP writes until the socket can send, holds received data while a reader's channel is full, and handles NAT-PMP port-mapping requests. A `None` on a socket's read channel means EOF; dropping the read channel closes the socket.
+- **`socks5.rs`** is a SOCKS5 server on `127.0.0.1:1080` by default (`--socks-port` changes it) (CONNECT and UDP ASSOCIATE, IPv4 only, no auth) that turns client connections into engine sockets. Hostnames are resolved through the tunnel, so DNS doesn't leak.
+- **`port_forward.rs`** asks the VPN server for a port with NAT-PMP (like `natpmpc`), retrying with backoff, renews it, and relays incoming TCP to `127.0.0.1:<public port>`.
+
+### Running the bridge on its own
+
+```sh
+cargo run -- path/to/wireguard.conf   # defaults to cachy3-CA-1208.conf
+```
+
+Then point any client at the SOCKS5 proxy `127.0.0.1:1080`.
+
+To accept incoming connections (seeding), pass `--forward`. The bridge asks the VPN server for a port, keeps the mapping alive, forwards incoming TCP to `127.0.0.1:<public port>`, and delivers incoming UDP through the client's SOCKS5 UDP association. Set the client's listen and announced port to the public port it prints:
+
+```sh
+cargo run -- path/to/wireguard.conf --forward
+```
+
+Set `TRACE_PACKETS=1` to print every packet (and routine socket events).
+
+## The app
+
+Clutch is a Tauri app in `desktop/src-tauri/` (crate `clutch`) with a plain HTML/JS frontend in `desktop/ui/` (no npm build step). The torrent engine is librqbit (`torrents.rs`), with every peer connection, tracker request and DHT packet sent through the bridge's SOCKS5 proxy. Clutch keeps its proxy port reserved for as long as it runs and refuses connections on it while the VPN is disconnected, so nothing can go around the VPN. With port forwarding on, the engine listens on `127.0.0.1:<port the VPN server gave>` and announces that port.
+
+```sh
+cargo tauri dev                                   # run it (needs tauri-cli: cargo install tauri-cli)
+cargo build -p clutch                             # build only
+NO_STRIP=true cargo tauri build --bundles appimage # AppImage (NO_STRIP: linuxdeploy's strip fails on Arch libraries)
+```
+
+On Linux, the taskbar icon comes from an installed desktop entry, not from the app itself. For a dev build, install one (and remove it with `--uninstall`):
+
+```sh
+scripts/install-desktop-entry.sh          # entry runs target/debug/clutch; pass another path to change
+```
+
+The app icons in `desktop/src-tauri/icons/` are generated from the logo, `desktop/ui/icons/clutch-logo.svg`; after changing it, run `cargo tauri icon ../ui/icons/clutch-logo.svg` from `desktop/src-tauri/` (and delete the `android/` and `ios/` folders it also creates).
+
+## Releases
+
+`.github/workflows/linux-appimage.yml` builds the Linux AppImage on GitHub. Pushing a tag like `v0.1.0` publishes it as a GitHub Release; a manual run (Actions → Linux AppImage → Run workflow) keeps it as a downloadable artifact. CI only builds: the tests need a private WireGuard config.
+
+## Tests
+
+```sh
+cargo test           # the bridge
+cargo test -p clutch # the app
+```
+
+Tests read the WireGuard config from `$WG_CONFIG_PATH`, falling back to `cachy3-CA-1208.conf` in the repo root, and need network access. They share one tunnel and run one at a time, because parallel WireGuard sessions with the same key break each other. Don't run them while the app is running.
+
+## librqbit submodule
+
+Clutch builds librqbit from `vendor/rqbit`, a git submodule (a fork of [rqbit](https://github.com/ikatson/rqbit) carrying the SOCKS5 UDP changes that send UDP trackers and the DHT through the VPN). The root `Cargo.toml` points Cargo at it with `[patch.crates-io]`. This repo stores only which rqbit commit to use, not its files.
+
+Clone with the submodule:
+
+```sh
+git clone --recursive <clutch-url>
+# or, in an existing clone:
+git submodule update --init
+```
+
+To commit a change to librqbit, commit and push it in the submodule first, then record the new commit here:
+
+```sh
+cd vendor/rqbit
+git switch socks5-udp-trackers   # the submodule is often on a detached commit; commit on the branch
+git add -A && git commit -m "..."
+git push
+
+cd ../..
+git add vendor/rqbit             # records the new rqbit commit
+git commit -m "Update librqbit"
+git push
+```
+
+Push the submodule before this repo: a recorded commit that only exists on your machine can't be fetched by anyone else. Optional settings that help:
+
+```sh
+git config push.recurseSubmodules check   # refuse to push if the submodule commit isn't pushed
+git config submodule.recurse true         # pull/checkout also update vendor/rqbit
+git config status.submoduleSummary true   # git status lists the rqbit commits that changed
+```
+
+`git status` shows `vendor/rqbit (modified content)` for uncommitted edits inside it (not recorded by a commit here) and `vendor/rqbit (new commits)` when it's on a different commit than the one recorded.
+
+## Status
+
+Work in progress. The tunnel works, and TCP, UDP, ICMP and NAT-PMP have been tested through the engine. The SOCKS5 server supports CONNECT and UDP ASSOCIATE, so UDP trackers and the DHT go through the VPN. Incoming peers work over TCP through Proton's port forwarding; incoming UDP (DHT, uTP) isn't delivered to the engine yet. Only Linux has been built and run.
