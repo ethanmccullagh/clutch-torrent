@@ -407,6 +407,9 @@ progress[data-status="error"]::-moz-progress-bar {
   margin-right: 0.4rem;
   background: var(--error);
 }
+.dot.idle {
+  background: var(--on-surface-muted);
+}
 .dot.on {
   background: var(--success);
 }

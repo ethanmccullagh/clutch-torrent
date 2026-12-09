@@ -48,6 +48,7 @@
             <th scope="col" class="num">Down</th>
             <th scope="col" class="num">Up</th>
             <th scope="col" class="num">Peers</th>
+            <th scope="col" class="num" title="Uploaded ÷ size, all time">Ratio</th>
           </tr>
         </thead>
         <tbody id="torrent-rows"></tbody>
@@ -112,8 +113,8 @@
 
     <footer class="status-bar" aria-live="polite">
       <span><span id="vpn-dot" class="dot"></span>VPN: <strong id="vpn-state">Disconnected</strong></span>
-      <span>Proxy: <code id="socks-addr">–</code></span>
-      <span>Announced port: <code id="public-port">–</code></span>
+      <span id="announced"><span id="port-dot" class="dot idle"></span>Announced Port: <code id="public-port">–</code></span>
+      <span>Proxy Port: <code id="socks-port">–</code></span>
       <span class="spacer"></span>
       <span>↓ <span id="total-down">0 B/s</span></span>
       <span>↑ <span id="total-up">0 B/s</span></span>

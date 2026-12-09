@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id);
 
 // ---- Torrent list ----
 // `torrents` comes from the engine (list_torrents, refreshed every second). Each entry:
-// { id, name, size (bytes), progress (0..1), status, error, down, up (bytes/s), peers }
+// { id, name, size (bytes), progress (0..1), status, error, down, up (bytes/s), peers,
+//   uploaded (bytes, all time), ratio (uploaded / size, or null while the size is unknown) }
 // `pending` holds torrents still being added (magnet links wait for metadata from peers).
 let torrents = [];
 const pending = [];
@@ -86,6 +87,9 @@ function renderTorrents() {
       cell(`${formatBytes(t.up)}/s`, t.up ? "num" : "num zero"),
       cell(String(t.peers), t.peers ? "num" : "num zero"),
     );
+    const ratio = cell(t.ratio == null ? "–" : t.ratio.toFixed(2), t.ratio ? "num" : "num zero");
+    if (t.uploaded != null) ratio.title = `Uploaded ${formatBytes(t.uploaded)}`;
+    tr.append(ratio);
     rows.append(tr);
   }
   if (focusKey) rows.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
@@ -395,13 +399,16 @@ $("delete-profile-form").addEventListener("submit", async (event) => {
 function showStatus(status) {
   $("vpn-state").textContent = status.running ? "Connected" : "Disconnected";
   $("vpn-dot").classList.toggle("on", status.running);
-  $("socks-addr").textContent = status.socksAddr ?? "unavailable";
-  const samePort = status.publicTcpPort === status.publicUdpPort;
-  $("public-port").textContent = !status.publicIp
-    ? status.forwardingError ? `– (retrying: ${status.forwardingError})` : "–"
-    : samePort
-      ? `${status.publicIp}:${status.publicTcpPort}`
-      : `${status.publicIp}: TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
+  $("socks-port").textContent = status.socksAddr?.split(":").pop() ?? "unavailable";
+  // Port forwarding: green dot once granted; grey while off or retrying (the reason in the tooltip).
+  const granted = status.publicTcpPort != null;
+  $("port-dot").classList.toggle("on", granted);
+  $("public-port").textContent = !granted
+    ? status.forwardingError ? "retrying…" : "–"
+    : status.publicTcpPort === status.publicUdpPort
+      ? String(status.publicTcpPort)
+      : `TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
+  $("announced").title = status.forwardingError ? `Retrying: ${status.forwardingError}` : "";
   $("stop").disabled = !status.running;
   connected = status.running;
   updateProfileControls();

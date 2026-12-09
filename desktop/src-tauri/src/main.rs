@@ -4,6 +4,7 @@
 mod profiles;
 mod torrents;
 mod udp_trackers;
+mod uploads;
 
 use native::{bind_socks, refuse_connections, Bridge, DEFAULT_SOCKS_PORT};
 use profiles::{KeyError, KeyStore, Profile};
@@ -493,6 +494,10 @@ struct TorrentView {
     down: u64,
     up: u64,
     peers: u32,
+    /// All time (see `uploads`), and divided by the torrent's size; `None` while the size is
+    /// unknown (magnet links before metadata).
+    uploaded: u64,
+    ratio: Option<f64>,
 }
 
 async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, String> {
@@ -504,13 +509,17 @@ async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, Strin
 }
 
 #[tauri::command]
-async fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String> {
+async fn list_torrents(
+    app: tauri::AppHandle,
+    uploads: State<'_, uploads::Uploads>,
+) -> Result<Vec<TorrentView>, String> {
     use librqbit::TorrentStatsState as S;
     Ok(session(&app).await?.with_torrents(|torrents| {
         torrents
             .map(|(id, t)| {
                 let stats = t.stats();
                 let live = stats.live.as_ref();
+                let uploaded = uploads.record(&t.info_hash().as_string(), stats.uploaded_bytes);
                 TorrentView {
                     id,
                     name: t.name().unwrap_or_else(|| format!("Torrent {id}")),
@@ -531,6 +540,9 @@ async fn list_torrents(app: tauri::AppHandle) -> Result<Vec<TorrentView>, String
                     down: live.map_or(0, |l| l.download_speed.as_bytes()),
                     up: live.map_or(0, |l| l.upload_speed.as_bytes()),
                     peers: live.map_or(0, |l| l.snapshot.peer_stats.live),
+                    uploaded,
+                    ratio: (stats.total_bytes > 0)
+                        .then(|| uploaded as f64 / stats.total_bytes as f64),
                 }
             })
             .collect()
@@ -617,6 +629,9 @@ fn main() {
                 tauri::async_runtime::block_on(engine.run(torrents::Route::Direct))?;
             }
             app.manage(engine);
+            app.manage(uploads::Uploads::load(
+                app.path().app_data_dir()?.join("uploads.json"),
+            ));
             let socks_ok = socks.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
             // Connect with the last profile that worked. The lock is taken here, before any
