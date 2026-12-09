@@ -38,9 +38,17 @@ jobs:
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
+      # On a tag, the version comes from the tag (v0.2.0 -> 0.2.0), overriding tauri.conf.json,
+      # so the AppImage's name and the app's version match the release. Manual runs use
+      # tauri.conf.json's version.
       - name: Build
         working-directory: desktop/src-tauri
-        run: cargo tauri build --bundles appimage
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            cargo tauri build --bundles appimage --config "{\"version\": \"${GITHUB_REF_NAME#v}\"}"
+          else
+            cargo tauri build --bundles appimage
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
