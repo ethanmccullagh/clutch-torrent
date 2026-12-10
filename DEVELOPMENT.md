@@ -15,12 +15,12 @@ the bridge. No root, no TUN device, no kernel module: traffic is encrypted with
 The bridge is the `native` crate in `bridge/` (code in `bridge/src/`).
 
 ```
-app ──SOCKS5──> socks5.rs ──ProxyMessage──> event_driven_engine (smoltcp) ──IP packets──> boringthreads.rs (boringtun) ──UDP──> WireGuard peer
+app ──SOCKS5──> socks5.rs ──ProxyMessage──> engine.rs (smoltcp) ──IP packets──> wireguard.rs (boringtun) ──UDP──> WireGuard peer
 ```
 
-- **`setup.rs`** takes a parsed WireGuard config (`Ini`; the CLI loads a `.conf` file) and builds the boringtun tunnel and smoltcp interface.
-- **`boringthreads.rs`** runs async tasks that encrypt and decrypt packets and exchange them with the peer over UDP.
-- **`event_driven_engine/`** is a tokio task that owns the smoltcp stack. It sleeps until a tunnel packet, a `ProxyMessage` (see `schema.rs`), a reader wake-up, or a smoltcp timer arrives, then moves data until nothing more can move. It manages TCP, UDP and ICMP sockets, queues TCP writes until the socket can send, holds received data while a reader's channel is full, and handles NAT-PMP port-mapping requests. A `None` on a socket's read channel means EOF; dropping the read channel closes the socket.
+- **`config.rs`** reads keys, addresses and the DNS server from a parsed WireGuard config (`Ini`; the CLI loads a `.conf` file).
+- **`wireguard.rs`** builds the boringtun tunnel and runs async tasks that encrypt and decrypt packets and exchange them with the peer over UDP.
+- **`engine.rs`** (with `engine/`) is a tokio task that owns the smoltcp stack. It sleeps until a tunnel packet, a `ProxyMessage` (see `engine/message.rs`), a reader wake-up, or a smoltcp timer arrives, then moves data until nothing more can move. It manages TCP, UDP and ICMP sockets, queues TCP writes until the socket can send, holds received data while a reader's channel is full, and handles NAT-PMP port-mapping requests. A `None` on a socket's read channel means EOF; dropping the read channel closes the socket.
 - **`socks5.rs`** is a SOCKS5 server on `127.0.0.1:1080` by default (`--socks-port` changes it) (CONNECT and UDP ASSOCIATE, IPv4 only, no auth) that turns client connections into engine sockets. Hostnames are resolved through the tunnel, so DNS doesn't leak.
 - **`port_forward.rs`** asks the VPN server for a port with NAT-PMP (like `natpmpc`), retrying with backoff, renews it, and relays incoming TCP to `127.0.0.1:<public port>`.
 

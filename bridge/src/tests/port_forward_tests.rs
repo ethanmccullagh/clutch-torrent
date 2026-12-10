@@ -1,4 +1,4 @@
-use super::socks5::{recv_relayed, udp_associate};
+use super::socks5_tests::{recv_relayed, udp_associate};
 use super::*;
 use crate::port_forward::start_port_forward;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

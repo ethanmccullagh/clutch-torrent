@@ -259,7 +259,7 @@ async fn connect(
     if let Some(refuser) = slot.refuser.take() {
         refuser.abort(); // the bridge's SOCKS5 server takes over the listener
     }
-    // A malformed config panics in setup.rs; in its own task that becomes an error, not a crash.
+    // A malformed config panics in the bridge; in its own task that becomes an error, not a crash.
     let listener = socks.clone();
     let started =
         tauri::async_runtime::spawn(

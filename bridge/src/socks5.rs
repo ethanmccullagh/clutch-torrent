@@ -5,7 +5,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::{mpsc, oneshot, Semaphore};
 
-use crate::schema::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
+use crate::engine::message::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
 use smoltcp::iface::SocketHandle;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::sync::Arc;
@@ -43,6 +43,7 @@ type InboundPort = Option<(u16, Arc<Semaphore>)>;
 
 /// `inbound_port`: the tunnel port mapped for incoming traffic (see `port_forward.rs`). The first
 /// UDP association binds its engine socket there, so unsolicited DHT/uTP packets reach the client.
+#[cfg(test)]
 pub async fn run_server(
     proxy_tx: mpsc::Sender<ProxyMessage>,
     inbound_port: Option<u16>,

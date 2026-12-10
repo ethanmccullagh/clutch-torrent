@@ -3398,7 +3398,6 @@ dependencies = [
  "bytes",
  "etherparse",
  "managed",
- "pretty-hex",
  "rand 0.9.2",
  "rust-ini",
  "smoltcp",
@@ -4169,12 +4168,6 @@ name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
-
-[[package]]
-name = "pretty-hex"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbc83ee4a840062f368f9096d80077a9841ec117e17e7f700df81958f1451254"
 
 [[package]]
 name = "proc-macro-crate"

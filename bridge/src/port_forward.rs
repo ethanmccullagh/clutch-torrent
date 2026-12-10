@@ -6,7 +6,7 @@
 //! The server picks the public port (Proton: one per key, kept across reconnects) and sends
 //! incoming traffic to the internal port we asked for, `TUNNEL_PORT`, inside the tunnel.
 
-use crate::schema::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
+use crate::engine::message::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
 use crate::socks5::relay;
 use anyhow::{bail, Context, Result};
 use bytes::Bytes;

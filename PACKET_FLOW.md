@@ -23,7 +23,7 @@ the TCP/IP stack is smoltcp, running in user space.
         │ ProxyMessage::Connect / Write / Resolve       │ Some((data, from)) | None = EOF
         ▼                                               │
  ┌─────────────────────────────────────────────────────────────────────┐
- │ Engine task (event_driven_engine/): smoltcp Interface + SocketSet   │
+ │ Engine task (engine.rs): smoltcp Interface + SocketSet              │
  │   TCP, UDP, ICMP and DNS sockets; IPv4 only; MTU 1420               │
  │   address and DNS server from the WireGuard config                  │
  │   wakes on: tunnel packet, control message, reader wake-up, timer   │
@@ -32,7 +32,7 @@ the TCP/IP stack is smoltcp, running in user space.
         │ unbounded)                                    │ (device_receiver, mpsc 100)
         ▼                                               │
  ┌─────────────────────────────────────────────────────────────────────┐
- │ WireGuard tasks (boringthreads.rs), one boringtun Tunn             │
+ │ WireGuard tasks (wireguard.rs), one boringtun Tunn                  │
  │   transmit: encapsulate → send_to(endpoint)                         │
  │   receive:  recv_from (endpoint only) → decapsulate → engine        │
  │             (IPv6 packets from the tunnel are dropped)              │

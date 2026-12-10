@@ -12,17 +12,21 @@ the crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target
 │   └── src/
 │       ├── lib.rs            `Bridge::start`/`stop`, `bind_socks`, `refuse_connections`
 │       ├── main.rs           CLI (`cargo run -- <conf> [--forward]`)
-│       ├── setup.rs          reads the WireGuard .conf, builds the tunnel and smoltcp interface
-│       ├── boringthreads.rs  boringtun encrypt/decrypt tasks, UDP to the WireGuard server
-│       ├── event_driven_engine/
-│       │   ├── mod.rs        the event loop (smoltcp stack, one tokio task)
-│       │   ├── sockets.rs    TCP/UDP/ICMP socket bookkeeping
-│       │   └── device.rs     smoltcp device backed by channels
-│       ├── schema.rs         `ProxyMessage`, `WriteMessage` and other engine messages
+│       ├── config.rs         reads the WireGuard config: keys, addresses, DNS server
+│       ├── wireguard.rs      boringtun tunnel: encrypt/decrypt tasks, UDP to the WireGuard server
+│       ├── engine.rs         `Engine`: its setup and event loop (smoltcp stack, one tokio task)
+│       ├── engine/
+│       │   ├── message.rs    `ProxyMessage`, `WriteMessage` and other engine messages
+│       │   ├── device.rs     smoltcp device backed by channels
+│       │   ├── connection.rs per-socket state
+│       │   ├── connect.rs    opens TCP/UDP/ICMP sockets, picks ports
+│       │   ├── read.rs       received data to readers, closes sockets
+│       │   ├── write.rs      writes, pings, NAT-PMP requests
+│       │   └── dns.rs        hostname lookups
 │       ├── socks5.rs         SOCKS5 server (CONNECT, UDP ASSOCIATE)
 │       ├── port_forward.rs   NAT-PMP mapping and incoming-connection relay
-│       ├── helper.rs         packet building/parsing helpers
-│       └── tests/            tests over the real tunnel (one shared tunnel, run in order)
+│       ├── tests.rs          test setup: one shared real tunnel, helpers
+│       └── tests/            `*_tests.rs`, one per protocol or feature, run in name order
 ├── desktop/              the desktop app Clutch
 │   ├── src-tauri/        Tauri backend (crate `clutch`, don't rename)
 │   │   ├── Cargo.toml
