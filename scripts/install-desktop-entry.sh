@@ -16,6 +16,8 @@ entry="$data/applications/clutch.desktop"
 refresh() {
     # Make KDE re-read desktop entries and icons now rather than at next login.
     if command -v kbuildsycoca6 >/dev/null; then kbuildsycoca6 >/dev/null 2>&1 || true; fi
+    # Running KDE programs (the taskbar) keep old icons in memory until told they changed.
+    if command -v dbus-send >/dev/null; then dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true; fi
     if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications" 2>/dev/null || true; fi
 }
 
