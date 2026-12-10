@@ -1,6 +1,6 @@
-//! The torrent engine: librqbit. With a VPN configured, its traffic goes through the bridge's
-//! SOCKS5 proxy, and it only starts once the VPN is connected; without one, it runs like plain
-//! rqbit, from the real IP (`Route`).
+//! The torrent engine: librqbit. In VPN mode, its traffic goes through the bridge's SOCKS5 proxy,
+//! and it only runs while the VPN is connected; with VPN mode off, it runs like plain rqbit, from
+//! the real IP (`Route`).
 //!
 //! Through the VPN, peer connections and HTTP(S) trackers go through the proxy over TCP; UDP
 //! trackers and the DHT go through it with SOCKS5 UDP ASSOCIATE. That needs the librqbit fork in
@@ -31,7 +31,7 @@ use tokio::sync::Mutex;
 /// How the session reaches the network.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Route {
-    /// No VPN configured: like plain rqbit, from the real IP.
+    /// VPN mode off: like plain rqbit, from the real IP.
     Direct,
     /// Through the bridge's SOCKS5 proxy on 127.0.0.1:`proxy_port`, which the app must hold for
     /// as long as the session lives (see `native::refuse_connections`). `forwarded_port`: listen
@@ -43,28 +43,37 @@ pub enum Route {
 }
 
 /// The Torrents tab's settings, saved in settings.json.
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TorrentSettings {
+    /// For new torrents; `None`: the engine's default.
+    pub download_folder: Option<PathBuf>,
+    pub start_when_added: bool,
     /// Speed limits of all torrents together, in KB/s (1024 bytes); `None`: unlimited.
     download_limit: Option<u32>,
     upload_limit: Option<u32>,
     /// Per torrent.
     max_peers: usize,
     use_dht: bool,
+    /// Stop seeding at uploaded ÷ size; `None`: never (see `uploads::RatioLimit`).
+    ratio_limit: Option<f64>,
 }
 
 /// KB/s. librqbit fails on a limit below one 16 KB block; the top keeps bytes/s within a u32.
 const SPEED_LIMITS: RangeInclusive<u32> = 64..=4_000_000;
 const MAX_PEERS: RangeInclusive<usize> = 1..=1000;
+const RATIO_LIMITS: RangeInclusive<f64> = 0.1..=100.0;
 
 impl Default for TorrentSettings {
     fn default() -> Self {
         Self {
+            download_folder: None,
+            start_when_added: true,
             download_limit: None,
             upload_limit: None,
             max_peers: 128, // librqbit's default
             use_dht: true,
+            ratio_limit: None,
         }
     }
 }
@@ -72,6 +81,13 @@ impl Default for TorrentSettings {
 impl TorrentSettings {
     /// Why these can't be used, if so.
     pub fn check(&self) -> Result<(), String> {
+        if self
+            .download_folder
+            .as_ref()
+            .is_some_and(|f| !f.is_absolute())
+        {
+            return Err("the download folder must be a full path".into());
+        }
         let limits = [self.download_limit, self.upload_limit];
         if limits.iter().flatten().any(|l| !SPEED_LIMITS.contains(l)) {
             let (min, max) = SPEED_LIMITS.into_inner();
@@ -80,6 +96,10 @@ impl TorrentSettings {
         if !MAX_PEERS.contains(&self.max_peers) {
             let (min, max) = MAX_PEERS.into_inner();
             return Err(format!("use {min} to {max} peers per torrent"));
+        }
+        if self.ratio_limit.is_some_and(|r| !RATIO_LIMITS.contains(&r)) {
+            let (min, max) = RATIO_LIMITS.into_inner();
+            return Err(format!("use a ratio from {min} to {max}"));
         }
         Ok(())
     }
@@ -104,10 +124,11 @@ impl TorrentSettings {
 /// The torrent session: not running until started, and replaced when its route changes.
 pub struct Engine {
     current: Mutex<Option<(Route, Arc<Session>)>>,
+    /// Unless the settings name another folder.
     download_dir: PathBuf,
     /// Where the torrent list is kept between sessions (None: not kept).
     saved_dir: Option<PathBuf>,
-    /// Also for the next session. Only used while `current` is locked.
+    /// Also for the next session. Only changed while `current` is locked.
     settings: std::sync::Mutex<TorrentSettings>,
 }
 
@@ -131,11 +152,14 @@ impl Engine {
     /// route. Never starts an engine that isn't running.
     pub async fn set_settings(&self, new: TorrentSettings) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
-        let old = std::mem::replace(&mut *self.settings.lock().unwrap(), new);
+        let old = std::mem::replace(&mut *self.settings.lock().unwrap(), new.clone());
         let Some((route, session)) = current.as_ref() else {
             return Ok(());
         };
-        if (old.peer_limit(), old.use_dht) != (new.peer_limit(), new.use_dht) {
+        // The folder too: librqbit puts a torrent with several files in a subfolder of the session's
+        // folder, but not of one given per torrent.
+        let fixed = |s: &TorrentSettings| (s.peer_limit(), s.use_dht, s.download_folder.clone());
+        if fixed(&old) != fixed(&new) {
             let route = *route;
             return self.restart(&mut current, route).await;
         }
@@ -143,6 +167,18 @@ impl Engine {
         session.ratelimits.set_download_bps(limits.download_bps);
         session.ratelimits.set_upload_bps(limits.upload_bps);
         Ok(())
+    }
+
+    /// Stop the session, if running: no torrent traffic until the next `run`.
+    pub async fn stop(&self) {
+        let mut current = self.current.lock().await;
+        if let Some((_, session)) = current.take() {
+            session.stop().await;
+        }
+    }
+
+    pub fn ratio_limit(&self) -> Option<f64> {
+        self.settings.lock().unwrap().ratio_limit
     }
 
     /// The session, if running.
@@ -174,11 +210,14 @@ impl Engine {
         if let Some((_, old)) = current.take() {
             old.stop().await;
         }
-        let settings = *self.settings.lock().unwrap();
+        let settings = self.settings.lock().unwrap().clone();
         let open = |route| {
             Session::new_with_opts(
-                self.download_dir.clone(),
-                session_options(self.saved_dir.clone(), route, settings),
+                settings
+                    .download_folder
+                    .clone()
+                    .unwrap_or_else(|| self.download_dir.clone()),
+                session_options(self.saved_dir.clone(), route, &settings),
             )
         };
         match (open(route).await, route) {
@@ -203,15 +242,17 @@ impl Engine {
     }
 }
 
-/// Add a magnet link or .torrent file.
+/// Add a magnet link or .torrent file, paused unless `start`.
 pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
+    start: bool,
 ) -> anyhow::Result<Arc<ManagedTorrent>> {
     // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
     // already there; overwrite checks their pieces and resumes instead of failing.
     let options = AddTorrentOptions {
         overwrite: true,
+        paused: !start,
         ..Default::default()
     };
     match session.add_torrent(add, Some(options)).await? {
@@ -225,7 +266,7 @@ pub async fn add(
 fn session_options(
     saved_dir: Option<PathBuf>,
     route: Route,
-    settings: TorrentSettings,
+    settings: &TorrentSettings,
 ) -> SessionOptions {
     let fastresume = saved_dir.is_some();
     // ---- The same on both routes ----
@@ -378,7 +419,7 @@ mod tests {
 
         // DHT off: the tracker tests count on trackers being the only source of peers.
         let session = test_session("clutch-test", proxy_port, false).await;
-        let torrent = add(&session, AddTorrent::from_bytes(file.clone()))
+        let torrent = add(&session, AddTorrent::from_bytes(file.clone()), true)
             .await
             .unwrap();
         Env {
@@ -455,7 +496,7 @@ mod tests {
                 proxy_port,
                 forwarded_port: None,
             },
-            TorrentSettings {
+            &TorrentSettings {
                 use_dht: dht,
                 ..Default::default()
             },
@@ -515,6 +556,7 @@ mod tests {
         add(
             &engine.session().await.unwrap(),
             AddTorrent::from_bytes(env.file.clone()),
+            true,
         )
         .await
         .unwrap();
@@ -568,8 +610,12 @@ mod tests {
             download_limit: Some(100),
             ..Default::default()
         };
-        let engine = Engine::new(dir.join("downloads"), Some(dir.join("saved")), settings);
-        engine.set_settings(settings).await.unwrap();
+        let engine = Engine::new(
+            dir.join("downloads"),
+            Some(dir.join("saved")),
+            settings.clone(),
+        );
+        engine.set_settings(settings.clone()).await.unwrap();
         assert!(engine.session().await.is_none(), "settings started it");
 
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -584,18 +630,18 @@ mod tests {
         assert_eq!(first.ratelimits.get_config(), settings.limits());
         assert!(first.get_dht().is_some());
         let torrent = b"d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
-        add(&first, AddTorrent::from_bytes(torrent.as_slice()))
+        add(&first, AddTorrent::from_bytes(torrent.as_slice()), true)
             .await
             .unwrap();
 
         settings.download_limit = None;
         settings.upload_limit = Some(200);
-        engine.set_settings(settings).await.unwrap();
+        engine.set_settings(settings.clone()).await.unwrap();
         assert!(Arc::ptr_eq(&first, &engine.session().await.unwrap()));
         assert_eq!(first.ratelimits.get_config(), settings.limits());
 
         settings.use_dht = false;
-        engine.set_settings(settings).await.unwrap();
+        engine.set_settings(settings.clone()).await.unwrap();
         assert!(first.cancellation_token().is_cancelled(), "still running");
         let second = engine.session().await.unwrap();
         assert!(second.get_dht().is_none());
@@ -605,11 +651,32 @@ mod tests {
         assert_eq!(paused, [false], "the torrent didn't come back running");
 
         settings.max_peers = 5;
-        engine.set_settings(settings).await.unwrap();
+        engine.set_settings(settings.clone()).await.unwrap();
         let third = engine.session().await.unwrap();
         assert!(!Arc::ptr_eq(&second, &third), "didn't restart");
-        assert_eq!(session_options(None, route, settings).peer_limit, Some(5));
-        third.stop().await;
+        assert_eq!(session_options(None, route, &settings).peer_limit, Some(5));
+
+        // A new folder: new torrents go there (several files in a subfolder, paused if asked);
+        // the old torrent stays.
+        settings.download_folder = Some(dir.join("elsewhere"));
+        engine.set_settings(settings).await.unwrap();
+        let fourth = engine.session().await.unwrap();
+        let two_files = b"d4:infod5:filesld6:lengthi5e4:pathl5:a.txteed6:lengthi5e4:pathl5:b.txteee4:name4:pair12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        let pair = add(&fourth, AddTorrent::from_bytes(two_files.as_slice()), false)
+            .await
+            .unwrap();
+        pair.wait_until_initialized().await.unwrap();
+        assert!(pair.is_paused());
+        assert_eq!(pair.output_folder(), dir.join("elsewhere/pair"));
+        let folders = fourth.with_torrents(|t| {
+            t.map(|(_, t)| t.output_folder().to_owned())
+                .collect::<Vec<_>>()
+        });
+        assert!(folders.contains(&dir.join("downloads")), "{folders:?}");
+
+        engine.stop().await;
+        assert!(fourth.cancellation_token().is_cancelled());
+        assert!(engine.session().await.is_none());
     }
 
     #[test]
@@ -624,6 +691,18 @@ mod tests {
         assert!(settings(Some(64), 1).check().is_ok());
         assert!(settings(Some(63), 1).check().is_err());
         assert!(settings(None, 0).check().is_err());
+        let ratio = |ratio| TorrentSettings {
+            ratio_limit: Some(ratio),
+            ..Default::default()
+        };
+        assert!(ratio(2.0).check().is_ok());
+        assert!(ratio(0.0).check().is_err());
+        assert!(ratio(f64::NAN).check().is_err());
+        let folder = TorrentSettings {
+            download_folder: Some("relative".into()),
+            ..Default::default()
+        };
+        assert!(folder.check().is_err());
         // Edited by hand: clamped, not passed on.
         let bps = |s: TorrentSettings| s.limits().download_bps.unwrap().get();
         assert_eq!(bps(settings(Some(1), 128)), 64 * 1024);
@@ -757,7 +836,8 @@ mod tests {
         let (_guard, env) = env().await;
         let session = test_session("clutch-test-dht", env.proxy_port, true).await;
         let magnet = AddTorrent::from_url(trackerless_magnet(env));
-        let added = tokio::time::timeout(Duration::from_secs(180), add(&session, magnet)).await;
+        let added =
+            tokio::time::timeout(Duration::from_secs(180), add(&session, magnet, true)).await;
         let dht = session.get_dht().expect("DHT not running");
         let nodes = dht.stats().routing_table_size;
         added
@@ -791,7 +871,8 @@ mod tests {
         let _refusing = tokio::spawn(native::refuse_connections(refuser));
         let session = test_session("clutch-test-dht-closed", port, true).await;
         let magnet = AddTorrent::from_url(trackerless_magnet(env));
-        let added = tokio::time::timeout(Duration::from_secs(30), add(&session, magnet)).await;
+        let added =
+            tokio::time::timeout(Duration::from_secs(30), add(&session, magnet, true)).await;
         let stats = session.get_dht().expect("DHT not running").stats();
         assert!(added.is_err(), "metadata found with the proxy refusing");
         assert_eq!(

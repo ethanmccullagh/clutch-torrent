@@ -1,11 +1,12 @@
 //! All-time uploaded bytes per torrent, for the ratio column. librqbit only counts uploads while
 //! a torrent is live, and starts again from 0 after a pause, a restart of the app, or a restart
 //! of the session (a new forwarded port); so Clutch keeps the totals, by info hash, in
-//! `uploads.json`.
+//! `uploads.json`. The ratio limit (stop seeding) is here too, as it works from those totals.
 
+use librqbit::{ManagedTorrent, Session, TorrentStatsState};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// At most this much uploading is lost if the app is killed.
@@ -40,10 +41,11 @@ impl Uploads {
     }
 
     /// Add what `info_hash` uploaded since the last call, given librqbit's counter (0 when not
-    /// live), and return its all-time total. Called for every torrent on each list refresh.
+    /// live), and return its all-time total. Only `track` may call it: a second caller with an
+    /// older counter would look like a restart, and count everything again.
     // shortcut: a counter that restarted and already passed the last value before this call is
-    // taken as a continuation (some bytes uncounted); refreshes are every second, so it's rare.
-    pub fn record(&self, info_hash: &str, counter: u64) -> u64 {
+    // taken as a continuation (some bytes uncounted); `track` runs every second, so it's rare.
+    fn record(&self, info_hash: &str, counter: u64) -> u64 {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let last = inner
             .last_seen
@@ -67,10 +69,85 @@ impl Uploads {
         {
             match save(&self.path, &inner.totals) {
                 Ok(()) => inner.unsaved_since = None,
-                Err(e) => eprintln!("{e}"), // retried at the next refresh
+                Err(e) => eprintln!("{e}"), // retried at the next call
             }
         }
         total
+    }
+
+    /// The all-time total, as of the last `track`.
+    pub fn total(&self, info_hash: &str) -> u64 {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.totals.get(info_hash).copied().unwrap_or(0)
+    }
+}
+
+/// Uploaded ÷ size; `None` while the size is unknown (magnet links before metadata).
+pub fn ratio(uploaded: u64, size: u64) -> Option<f64> {
+    (size > 0).then(|| uploaded as f64 / size as f64)
+}
+
+/// Decides when a torrent has seeded enough. Each is stopped once, so one the user starts again
+/// keeps seeding, until the limit changes.
+#[derive(Default)]
+pub struct RatioLimit {
+    limit: Option<f64>,
+    /// Per info hash: over the limit and dealt with, so left alone.
+    done: HashMap<String, bool>,
+}
+
+impl RatioLimit {
+    fn should_stop(
+        &mut self,
+        info_hash: &str,
+        limit: Option<f64>,
+        ratio: f64,
+        seeding: bool,
+        paused: bool,
+    ) -> bool {
+        if self.limit != limit {
+            self.limit = limit;
+            self.done.values_mut().for_each(|done| *done = false);
+        }
+        let over = limit.is_some_and(|limit| ratio >= limit);
+        // Over when first seen: it was started again before Clutch restarted, or it would be
+        // paused; or it was just added again.
+        let done = self.done.entry(info_hash.to_string()).or_insert(over);
+        let stop = over && seeding && !*done;
+        // One that's paused already needs no stop; starting it is the user's choice.
+        *done |= stop || (over && paused);
+        stop
+    }
+}
+
+/// Count every torrent's uploads and pause those that reached the ratio limit. Run every second
+/// by one task, not by the page: its timers slow down while the window is hidden.
+pub async fn track(
+    session: &Arc<Session>,
+    uploads: &Uploads,
+    limiter: &mut RatioLimit,
+    limit: Option<f64>,
+) {
+    let torrents: Vec<Arc<ManagedTorrent>> =
+        session.with_torrents(|torrents| torrents.map(|(_, t)| t.clone()).collect());
+    for torrent in torrents {
+        let stats = torrent.stats();
+        let info_hash = torrent.info_hash().as_string();
+        let uploaded = uploads.record(&info_hash, stats.uploaded_bytes);
+        let Some(ratio) = ratio(uploaded, stats.total_bytes) else {
+            continue;
+        };
+        let seeding = stats.finished && matches!(stats.state, TorrentStatsState::Live);
+        let paused = matches!(stats.state, TorrentStatsState::Paused);
+        if !limiter.should_stop(&info_hash, limit, ratio, seeding, paused) {
+            continue;
+        }
+        if let Err(e) = session.pause(&torrent).await {
+            eprintln!(
+                "couldn't stop {:?} at the ratio limit: {e:#}",
+                torrent.name()
+            );
+        }
     }
 }
 
@@ -102,5 +179,80 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(reloaded.record("a", 10), 300); // the new app's counter starts from 0
         assert_eq!(reloaded.record("b", 0), 7);
+        assert_eq!(reloaded.total("a"), 300);
+        assert_eq!(reloaded.total("new"), 0);
+    }
+
+    #[test]
+    fn ratio_limit_stops_each_torrent_once() {
+        let mut limiter = RatioLimit::default();
+        let mut seeding = |hash, limit, ratio| limiter.should_stop(hash, limit, ratio, true, false);
+        assert!(!seeding("a", None, 5.0)); // no limit
+        assert!(seeding("a", Some(2.0), 5.0)); // limit turned on while over it
+        assert!(!seeding("a", Some(2.0), 5.1)); // started again: left alone
+        assert!(seeding("a", Some(3.0), 5.1)); // new limit
+
+        assert!(!seeding("b", Some(3.0), 2.9));
+        assert!(seeding("b", Some(3.0), 3.0));
+        assert!(!seeding("c", Some(3.0), 4.0)); // over when first seen
+
+        let mut limiter = RatioLimit::default();
+        let limit = Some(1.0);
+        assert!(!limiter.should_stop("a", limit, 0.5, false, false)); // downloading
+        assert!(!limiter.should_stop("a", limit, 1.5, false, false)); // over, not finished
+        assert!(limiter.should_stop("a", limit, 1.5, true, false)); // finished
+        assert!(!limiter.should_stop("b", limit, 0.5, false, true));
+        assert!(!limiter.should_stop("b", Some(0.4), 0.5, false, true)); // paused, over
+        assert!(!limiter.should_stop("b", Some(0.4), 0.5, true, false)); // the user started it
+    }
+
+    /// On a real torrent, with nothing on the network.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn track_pauses_at_the_limit() {
+        use librqbit::{AddTorrent, AddTorrentOptions, SessionOptions};
+        let dir = std::env::temp_dir().join("clutch-test-ratio");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello").unwrap();
+        let options = SessionOptions {
+            dht: None,
+            disable_trackers: true,
+            disable_local_service_discovery: true,
+            ..Default::default()
+        };
+        let session = Session::new_with_opts(dir.clone(), options).await.unwrap();
+        let mut file =
+            b"d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:".to_vec();
+        file.extend_from_slice(
+            b"\xaa\xf4\xc6\x1d\xdc\xc5\xe8\xa2\xda\xbe\xde\x0f\x3b\x48\x2c\xd9\xae\xa9\x43\x4d", // SHA-1 of "hello"
+        );
+        file.extend_from_slice(b"ee");
+        let options = AddTorrentOptions {
+            overwrite: true,
+            ..Default::default()
+        };
+        let torrent = session
+            .add_torrent(AddTorrent::from_bytes(file), Some(options))
+            .await
+            .unwrap()
+            .into_handle()
+            .unwrap();
+        torrent.wait_until_completed().await.unwrap();
+
+        let uploads = Uploads::load(dir.join("uploads.json"));
+        uploads.record(&torrent.info_hash().as_string(), 10); // ratio 2
+        let mut limiter = RatioLimit::default();
+        track(&session, &uploads, &mut limiter, Some(2.5)).await;
+        assert!(!torrent.is_paused());
+        track(&session, &uploads, &mut limiter, Some(2.0)).await;
+        assert!(torrent.is_paused());
+
+        session.unpause(&torrent).await.unwrap();
+        track(&session, &uploads, &mut limiter, Some(2.0)).await;
+        assert!(
+            !torrent.is_paused(),
+            "stopped again after the user started it"
+        );
+        session.stop().await;
     }
 }

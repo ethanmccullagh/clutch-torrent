@@ -252,16 +252,31 @@ function showSettings(open) {
 $("open-settings").addEventListener("click", async () => {
   document.querySelector(`input[name="theme"][value="${currentTheme()}"]`).checked = true;
   $("settings-error").textContent = "";
-  const settings = await invoke("get_settings");
+  let settings;
+  try {
+    settings = await invoke("get_settings");
+  } catch (error) {
+    notify(`Settings can't be opened: ${error}`);
+    return;
+  }
   savedProxyPort = settings.proxyPort;
   $("proxy-port").value = settings.proxyPort;
   $("proxy-port-active").textContent = settings.activeProxyPort
     ? `In use now: ${settings.activeProxyPort}.`
-    : "No port is in use now, so the torrent engine is off.";
+    : settings.activeVpnMode
+      ? "No port is in use now, so the torrent engine is off."
+      : "Not in use: VPN mode is off.";
+  $("vpn-mode").checked = settings.vpnMode;
+  $("download-folder").placeholder = settings.defaultDownloadFolder;
+  $("download-folder").value = settings.downloadFolder ?? "";
+  $("start-when-added").checked = settings.startWhenAdded;
   $("download-limit").value = settings.downloadLimit ?? "";
   $("upload-limit").value = settings.uploadLimit ?? "";
   $("max-peers").value = settings.maxPeers;
   $("use-dht").checked = settings.useDht;
+  $("limit-ratio").checked = settings.ratioLimit != null;
+  $("max-ratio").disabled = settings.ratioLimit == null;
+  $("max-ratio").value = settings.ratioLimit ?? 2;
   selectTab($("tab-general"));
   showSettings(true);
 });
@@ -293,6 +308,22 @@ for (const tab of tabs) {
 for (const radio of document.querySelectorAll('input[name="theme"]')) {
   radio.addEventListener("change", () => setTheme(radio.value));
 }
+async function setVpnMode(on) {
+  try {
+    await invoke("set_vpn_mode", { on });
+    $("vpn-mode").checked = on;
+    notify(`VPN mode will be ${on ? "on" : "off"} after you restart Clutch.`);
+  } catch (error) {
+    $("vpn-mode").checked = !on;
+    notify(`Couldn't change VPN mode: ${error}`);
+  }
+}
+$("vpn-mode").addEventListener("change", () => {
+  if ($("vpn-mode").checked) return setVpnMode(true);
+  $("vpn-mode").checked = true; // until confirmed
+  $("vpn-mode-dialog").showModal();
+});
+$("vpn-mode-form").addEventListener("submit", () => setVpnMode(false));
 // Saved when the field is committed (Enter or leaving it).
 $("proxy-port").addEventListener("change", async () => {
   const input = $("proxy-port");
@@ -313,35 +344,48 @@ $("proxy-port").addEventListener("change", async () => {
 });
 
 // ---- Torrents tab ----
-// TODO: the download folder, "start when added" and ratio aren't loaded, saved or used yet.
 function reportInvalid(input) {
   if (input.checkValidity()) return false;
   notify(`${input.labels[0].textContent}: ${input.validationMessage}`);
   return true;
 }
 // All are saved together, so none are while one is invalid.
-const torrentSettings = ["download-limit", "upload-limit", "max-peers", "use-dht"].map($);
-for (const input of torrentSettings) {
-  input.addEventListener("change", async () => {
-    if (torrentSettings.some(reportInvalid)) return;
-    const limit = (id) => ($(id).value ? Number($(id).value) : null);
-    const settings = {
-      downloadLimit: limit("download-limit"),
-      uploadLimit: limit("upload-limit"),
-      maxPeers: Number($("max-peers").value),
-      useDht: $("use-dht").checked,
-    };
-    try {
-      await invoke("set_torrent_settings", { settings });
-    } catch (error) {
-      notify(`Couldn't change the torrent settings: ${error}`);
-    }
-  });
-}
+const torrentSettings = [
+  "start-when-added", "download-limit", "upload-limit", "max-peers", "use-dht", "limit-ratio", "max-ratio",
+].map($);
 $("limit-ratio").addEventListener("change", () => {
-  $("max-ratio").disabled = !$("limit-ratio").checked;
+  $("max-ratio").disabled = !$("limit-ratio").checked; // before the save below checks it
 });
-$("max-ratio").addEventListener("change", () => reportInvalid($("max-ratio")));
+async function saveTorrentSettings() {
+  if (torrentSettings.some(reportInvalid)) return;
+  const limit = (id) => ($(id).value ? Number($(id).value) : null);
+  const settings = {
+    downloadFolder: $("download-folder").value || null,
+    startWhenAdded: $("start-when-added").checked,
+    downloadLimit: limit("download-limit"),
+    uploadLimit: limit("upload-limit"),
+    maxPeers: Number($("max-peers").value),
+    useDht: $("use-dht").checked,
+    ratioLimit: $("limit-ratio").checked ? Number($("max-ratio").value) : null,
+  };
+  try {
+    await invoke("set_torrent_settings", { settings });
+  } catch (error) {
+    notify(`Couldn't change the torrent settings: ${error}`);
+  }
+}
+for (const input of torrentSettings) input.addEventListener("change", saveTorrentSettings);
+$("browse-download-folder").addEventListener("click", async () => {
+  try {
+    const folder = await invoke("pick_download_folder");
+    if (!folder) return; // cancelled
+    $("download-folder").value = folder;
+  } catch (error) {
+    notify(`Couldn't choose a folder: ${error}`);
+    return;
+  }
+  saveTorrentSettings();
+});
 
 $("add-form").addEventListener("submit", async (event) => {
   const magnet = $("magnet").value.trim();
@@ -384,6 +428,7 @@ $("add-form").addEventListener("submit", async (event) => {
 // Each: { id, name, address, dns, publicKey, endpoint, keyStore: "keyring" | "file" }
 let profiles = [];
 let connected = false;
+let vpnMode = true; // of this run (from the status)
 
 // `selected`: the id to select, else the current choice is kept if it still exists.
 function showProfiles(settings, selected = $("profile").value) {
@@ -401,7 +446,8 @@ function updateProfileControls() {
   const none = profiles.length === 0;
   $("profile").disabled = connected || none; // switching needs a disconnect
   $("open-delete-profile").disabled = connected || none;
-  $("start").disabled = connected || none;
+  $("start").disabled = connected || none || !vpnMode;
+  $("vpn-mode-off").hidden = vpnMode;
 }
 
 $("open-import").addEventListener("click", () => {
@@ -472,14 +518,22 @@ const CONNECTION_LABELS = {
   unknown: "Unknown",
 };
 
+let shownVpnError = null;
+
 function showStatus(status) {
+  if (status.vpnError !== shownVpnError) {
+    shownVpnError = status.vpnError;
+    if (shownVpnError) notify(shownVpnError);
+  }
+  vpnMode = status.vpnMode;
   const globe = $("connection");
   globe.dataset.state = status.connection;
   globe.title = `${CONNECTION_LABELS[status.connection]}: ${status.connectionReason}`;
   globe.setAttribute("aria-label", `Connection: ${globe.title}`);
   $("dht-nodes").textContent = status.dhtNodes ?? "off";
-  $("vpn-state").textContent = status.running ? "Connected" : "Disconnected";
+  $("vpn-state").textContent = status.running ? "Connected" : vpnMode ? "Disconnected" : "Off";
   $("vpn-icon").classList.toggle("on", status.running);
+  $("vpn-icon").classList.toggle("off", !vpnMode);
   // Forwarded port, after the VPN state: only while connected with port forwarding on (granted,
   // or retrying with the reason in the tooltip).
   const granted = status.publicTcpPort != null;
@@ -524,14 +578,15 @@ setInterval(() => invoke("bridge_status").then(showStatus), 2000);
 invoke("get_settings").then((settings) => {
   showProfiles(settings, settings.activeProfile);
   $("port-forwarding").checked = settings.portForwarding;
-});
+}, () => {}); // settings can't be read: bridge_status says so below
 // Waits until the startup auto-connect has finished.
 invoke("bridge_status").then((status) => {
   showStatus(status);
-  if (status.proxyError) {
-    notify(`The torrent engine is off: ${status.proxyError}. Choose another proxy port in Settings, then restart Clutch.`);
+  if (status.settingsError) {
+    notify(`Torrents are off: ${status.settingsError}. Fix the file, then restart Clutch.`);
+    return;
   }
-  if (status.autoConnectError) {
-    notify(`Couldn't connect the VPN: ${status.autoConnectError}. Check the VPN tab in Settings.`);
+  if (status.proxyError) {
+    notify(`The torrent engine is off: ${status.proxyError}. Choose another proxy port in the VPN tab in Settings, then restart Clutch.`);
   }
 });

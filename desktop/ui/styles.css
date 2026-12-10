@@ -496,6 +496,9 @@ tbody tr:focus-visible {
 .vpn.on {
   color: var(--success);
 }
+.vpn.off {
+  color: var(--on-surface-muted); /* VPN mode off */
+}
 .peers {
   margin-right: 0.3rem;
 }
@@ -571,8 +574,9 @@ legend {
   color: var(--on-surface-muted);
   margin-bottom: 0.25rem;
 }
-/* Settings groups (Torrents tab): a heading above each, a line between them. */
-.group + .group {
+/* Settings groups: a line between them, and a heading above each. */
+.group + .group,
+form + .group {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--divider);
@@ -614,6 +618,44 @@ input[type="radio"],
 input[type="checkbox"] {
   width: auto;
   accent-color: var(--primary);
+}
+/* A checkbox drawn as a toggle switch; the thumb is the ::before. */
+input[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 2.5rem;
+  height: 1.375rem;
+  margin: 0;
+  padding: 0.125rem;
+  border: 2px solid var(--on-surface-muted);
+  border-radius: 1rem;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 0.875rem;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--on-surface-muted);
+  transition: transform 0.15s;
+}
+input[role="switch"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[role="switch"]:checked::before {
+  background: var(--on-primary);
+  transform: translateX(1.125rem);
+}
+/* In CSS, so it always matches the switch, also when main.js sets it. */
+.switch-state::before {
+  content: "OFF";
+}
+:checked + .switch-state::before {
+  content: "ON";
 }
 input:focus,
 select:focus {
