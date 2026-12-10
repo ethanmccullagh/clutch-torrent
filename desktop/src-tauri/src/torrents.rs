@@ -13,6 +13,7 @@
 //! restarts the session (`Engine::run`). Off through the VPN, since they'd use the real IP or
 //! only reach the local network: local service discovery, uTP and UPnP.
 
+use anyhow::Context;
 use librqbit::dht::DhtPersistenceConfig;
 use librqbit::limits::LimitsConfig;
 use librqbit::{
@@ -123,7 +124,8 @@ impl TorrentSettings {
 
 /// The torrent session: not running until started, and replaced when its route changes.
 pub struct Engine {
-    current: Mutex<Option<(Route, Arc<Session>)>>,
+    /// No session: starting it failed, and the next `run` or change of settings tries again.
+    current: Mutex<Option<(Route, Option<Arc<Session>>)>>,
     /// Unless the settings name another folder.
     download_dir: PathBuf,
     /// Where the torrent list is kept between sessions (None: not kept).
@@ -149,7 +151,7 @@ impl Engine {
 
     /// Use `new` settings, now and for later sessions. Speed limits change in the running
     /// session; librqbit fixes the rest when a session starts, so those restart it, on the same
-    /// route. Never starts an engine that isn't running.
+    /// route. Never starts an engine that was stopped or not run yet, only one that failed to.
     pub async fn set_settings(&self, new: TorrentSettings) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         let old = std::mem::replace(&mut *self.settings.lock().unwrap(), new.clone());
@@ -159,10 +161,13 @@ impl Engine {
         // The folder too: librqbit puts a torrent with several files in a subfolder of the session's
         // folder, but not of one given per torrent.
         let fixed = |s: &TorrentSettings| (s.peer_limit(), s.use_dht, s.download_folder.clone());
-        if fixed(&old) != fixed(&new) {
-            let route = *route;
-            return self.restart(&mut current, route).await;
-        }
+        let session = match session {
+            Some(session) if fixed(&old) == fixed(&new) => session,
+            _ => {
+                let route = *route;
+                return self.restart(&mut current, route).await;
+            }
+        };
         let limits = new.limits();
         session.ratelimits.set_download_bps(limits.download_bps);
         session.ratelimits.set_upload_bps(limits.upload_bps);
@@ -172,18 +177,24 @@ impl Engine {
     /// Stop the session, if running: no torrent traffic until the next `run`.
     pub async fn stop(&self) {
         let mut current = self.current.lock().await;
-        if let Some((_, session)) = current.take() {
+        if let Some((_, Some(session))) = current.take() {
             session.stop().await;
         }
     }
 
+    /// Clamped, like the other limits.
     pub fn ratio_limit(&self) -> Option<f64> {
-        self.settings.lock().unwrap().ratio_limit
+        let limit = self.settings.lock().unwrap().ratio_limit?;
+        Some(limit.clamp(*RATIO_LIMITS.start(), *RATIO_LIMITS.end()))
+    }
+
+    pub fn uses_dht(&self) -> bool {
+        self.settings.lock().unwrap().use_dht
     }
 
     /// The session, if running.
     pub async fn session(&self) -> Option<Arc<Session>> {
-        Some(self.current.lock().await.as_ref()?.1.clone())
+        self.current.lock().await.as_ref()?.1.clone()
     }
 
     /// Run the session on `route`: starts it, or restarts it if it runs on another route. The
@@ -194,7 +205,7 @@ impl Engine {
         let mut current = self.current.lock().await;
         if current
             .as_ref()
-            .is_some_and(|(running, _)| *running == route)
+            .is_some_and(|(running, session)| *running == route && session.is_some())
         {
             return Ok(());
         }
@@ -204,10 +215,10 @@ impl Engine {
     /// Stop the session, if running, and start one on `route` (see `run`).
     async fn restart(
         &self,
-        current: &mut Option<(Route, Arc<Session>)>,
+        current: &mut Option<(Route, Option<Arc<Session>>)>,
         route: Route,
     ) -> anyhow::Result<()> {
-        if let Some((_, old)) = current.take() {
+        if let Some((_, Some(old))) = current.replace((route, None)) {
             old.stop().await;
         }
         let settings = self.settings.lock().unwrap().clone();
@@ -221,7 +232,7 @@ impl Engine {
             )
         };
         match (open(route).await, route) {
-            (Ok(session), _) => *current = Some((route, session)),
+            (Ok(session), _) => *current = Some((route, Some(session))),
             (
                 Err(e),
                 Route::Vpn {
@@ -233,7 +244,7 @@ impl Engine {
                     proxy_port,
                     forwarded_port: None,
                 };
-                *current = Some((fallback, open(fallback).await?));
+                *current = Some((fallback, Some(open(fallback).await?)));
                 return Err(e.context(format!("can't listen for peers on 127.0.0.1:{port}")));
             }
             (Err(e), _) => return Err(e),
@@ -242,7 +253,9 @@ impl Engine {
     }
 }
 
-/// Add a magnet link or .torrent file, paused unless `start`.
+/// Add a magnet link or .torrent file, paused unless `start`. Fails if the session is stopped
+/// meanwhile (a magnet link can wait long for its metadata): the torrent would go to a session
+/// that's gone, which would also overwrite the list the next session saves.
 pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
@@ -255,7 +268,12 @@ pub async fn add(
         paused: !start,
         ..Default::default()
     };
-    match session.add_torrent(add, Some(options)).await? {
+    let added = session
+        .cancellation_token()
+        .run_until_cancelled(session.add_torrent(add, Some(options)))
+        .await
+        .context("the torrent engine stopped")??;
+    match added {
         AddTorrentResponse::Added(_, torrent) | AddTorrentResponse::AlreadyManaged(_, torrent) => {
             Ok(torrent)
         }
@@ -597,6 +615,32 @@ mod tests {
         session.stop().await;
     }
 
+    /// An engine that failed to start tries again when a setting changes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn settings_restart_a_failed_engine() {
+        let dir = std::env::temp_dir().join("clutch-test-failed");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let saved = dir.join("saved");
+        std::fs::write(&saved, "").unwrap(); // a file where the folder should be
+        let mut settings = TorrentSettings::default();
+        let engine = Engine::new(dir.join("downloads"), Some(saved.clone()), settings.clone());
+        // Nothing listens on port 9, and there are no torrents.
+        let route = Route::Vpn {
+            proxy_port: 9,
+            forwarded_port: None,
+        };
+        assert!(engine.run(route).await.is_err());
+        assert!(engine.session().await.is_none());
+
+        settings.upload_limit = Some(100);
+        assert!(engine.set_settings(settings.clone()).await.is_err());
+        std::fs::remove_file(&saved).unwrap();
+        engine.set_settings(settings).await.unwrap();
+        assert!(engine.session().await.is_some());
+        engine.stop().await;
+    }
+
     /// Speed limits change the running session; the peer limit and DHT restart it on the same
     /// route, with its torrents. Needs no tunnel: the proxy port refuses everything.
     #[tokio::test(flavor = "multi_thread")]
@@ -674,7 +718,19 @@ mod tests {
         });
         assert!(folders.contains(&dir.join("downloads")), "{folders:?}");
 
+        // A magnet link still waiting for its metadata ends with its session.
+        let session = fourth.clone();
+        let adding = tokio::spawn(async move {
+            // With a tracker to wait for, as DHT is off: without either it fails at once.
+            let hash = "a".repeat(40);
+            let magnet = format!("magnet:?xt=urn:btih:{hash}&tr=http://127.0.0.1:9/announce");
+            add(&session, AddTorrent::from_url(magnet), true).await
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!adding.is_finished());
+
         engine.stop().await;
+        assert!(adding.await.unwrap().is_err());
         assert!(fourth.cancellation_token().is_cancelled());
         assert!(engine.session().await.is_none());
     }

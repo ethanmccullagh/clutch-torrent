@@ -89,14 +89,36 @@ pub fn ratio(uploaded: u64, size: u64) -> Option<f64> {
 
 /// Decides when a torrent has seeded enough. Each is stopped once, so one the user starts again
 /// keeps seeding, until the limit changes.
-#[derive(Default)]
 pub struct RatioLimit {
-    limit: Option<f64>,
-    /// Per info hash: over the limit and dealt with, so left alone.
-    done: HashMap<String, bool>,
+    path: PathBuf,
+    /// Per info hash, the limit it went over and was dealt with, so it's left alone. Saved, or a
+    /// torrent the user started again would be stopped at the next start of the app.
+    done: HashMap<String, f64>,
+    unsaved: bool,
 }
 
 impl RatioLimit {
+    pub fn load(path: PathBuf) -> Self {
+        let done = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            path,
+            done,
+            unsaved: false,
+        }
+    }
+
+    fn save(&mut self) {
+        if self.unsaved {
+            match save(&self.path, &self.done) {
+                Ok(()) => self.unsaved = false,
+                Err(e) => eprintln!("{e}"), // retried at the next call
+            }
+        }
+    }
+
     fn should_stop(
         &mut self,
         info_hash: &str,
@@ -105,18 +127,17 @@ impl RatioLimit {
         seeding: bool,
         paused: bool,
     ) -> bool {
-        if self.limit != limit {
-            self.limit = limit;
-            self.done.values_mut().for_each(|done| *done = false);
-        }
-        let over = limit.is_some_and(|limit| ratio >= limit);
-        // Over when first seen: it was started again before Clutch restarted, or it would be
-        // paused; or it was just added again.
-        let done = self.done.entry(info_hash.to_string()).or_insert(over);
-        let stop = over && seeding && !*done;
+        let Some(limit) = limit.filter(|limit| ratio >= *limit) else {
+            self.unsaved |= self.done.remove(info_hash).is_some(); // the limit changed
+            return false;
+        };
         // One that's paused already needs no stop; starting it is the user's choice.
-        *done |= stop || (over && paused);
-        stop
+        if self.done.get(info_hash) == Some(&limit) || !(seeding || paused) {
+            return false;
+        }
+        self.done.insert(info_hash.to_string(), limit);
+        self.unsaved = true;
+        seeding
     }
 }
 
@@ -149,14 +170,18 @@ pub async fn track(
             );
         }
     }
+    limiter.save();
 }
 
-fn save(path: &PathBuf, totals: &HashMap<String, u64>) -> Result<(), String> {
+fn save(
+    path: &PathBuf,
+    per_torrent: &HashMap<String, impl serde::Serialize>,
+) -> Result<(), String> {
     let err = |e: std::io::Error| format!("couldn't save {}: {e}", path.display());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
-    let text = serde_json::to_string(totals).expect("a map of numbers serializes");
+    let text = serde_json::to_string(per_torrent).expect("a map of numbers serializes");
     std::fs::write(path, text).map_err(err)
 }
 
@@ -185,7 +210,9 @@ mod tests {
 
     #[test]
     fn ratio_limit_stops_each_torrent_once() {
-        let mut limiter = RatioLimit::default();
+        let path = std::env::temp_dir().join(format!("clutch-ratio-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut limiter = RatioLimit::load(path.clone());
         let mut seeding = |hash, limit, ratio| limiter.should_stop(hash, limit, ratio, true, false);
         assert!(!seeding("a", None, 5.0)); // no limit
         assert!(seeding("a", Some(2.0), 5.0)); // limit turned on while over it
@@ -194,9 +221,16 @@ mod tests {
 
         assert!(!seeding("b", Some(3.0), 2.9));
         assert!(seeding("b", Some(3.0), 3.0));
-        assert!(!seeding("c", Some(3.0), 4.0)); // over when first seen
+        assert!(seeding("c", Some(3.0), 4.0)); // over when first seen: the limit was set before
 
-        let mut limiter = RatioLimit::default();
+        limiter.save();
+        let mut limiter = RatioLimit::load(path.clone()); // the app restarted
+        std::fs::remove_file(&path).unwrap();
+        assert!(!limiter.should_stop("a", Some(3.0), 5.2, true, false)); // started again before
+        assert!(!limiter.should_stop("a", None, 5.2, true, false));
+        assert!(limiter.should_stop("a", Some(3.0), 5.2, true, false)); // turned off and on
+
+        let mut limiter = RatioLimit::load(path);
         let limit = Some(1.0);
         assert!(!limiter.should_stop("a", limit, 0.5, false, false)); // downloading
         assert!(!limiter.should_stop("a", limit, 1.5, false, false)); // over, not finished
@@ -241,7 +275,7 @@ mod tests {
 
         let uploads = Uploads::load(dir.join("uploads.json"));
         uploads.record(&torrent.info_hash().as_string(), 10); // ratio 2
-        let mut limiter = RatioLimit::default();
+        let mut limiter = RatioLimit::load(dir.join("ratio-limit.json"));
         track(&session, &uploads, &mut limiter, Some(2.5)).await;
         assert!(!torrent.is_paused());
         track(&session, &uploads, &mut limiter, Some(2.0)).await;
@@ -253,6 +287,9 @@ mod tests {
             !torrent.is_paused(),
             "stopped again after the user started it"
         );
+        let mut limiter = RatioLimit::load(dir.join("ratio-limit.json"));
+        track(&session, &uploads, &mut limiter, Some(2.0)).await;
+        assert!(!torrent.is_paused(), "stopped again after a restart");
         session.stop().await;
     }
 }

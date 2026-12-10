@@ -241,7 +241,7 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
     };
     let dht_nodes = match app.state::<torrents::Engine>().session().await {
         Some(session) => session.get_dht().map(|d| d.stats().routing_table_size),
-        None => Some(0),
+        None => app.state::<torrents::Engine>().uses_dht().then_some(0),
     };
     let (connection, connection_reason) = connection_state(vpn, state.vpn_mode, dht_nodes);
     let forwarding = slot
@@ -517,12 +517,13 @@ async fn set_torrent_settings(
     engine: State<'_, torrents::Engine>,
     settings: TorrentSettings,
 ) -> Result<(), String> {
-    settings.check()?;
-    Settings::update(&state.settings_path, |s| s.torrents = settings.clone())?;
-    engine
-        .set_settings(settings)
-        .await
-        .map_err(|e| format!("{e:#}"))
+    settings
+        .check()
+        .and_then(|()| Settings::update(&state.settings_path, |s| s.torrents = settings.clone()))
+        .map_err(|e| format!("Couldn't change the torrent settings: {e}"))?;
+    engine.set_settings(settings).await.map_err(|e| {
+        format!("The settings are saved, but the torrent engine had a problem restarting: {e:#}")
+    })
 }
 
 /// Let the user choose a download folder; `None` if they cancel. Nothing is saved yet.
@@ -680,19 +681,23 @@ async fn add_torrent(
     magnet: Option<String>,
     torrent_file: Option<Vec<u8>>,
 ) -> Result<(), String> {
-    let session = session(&app).await?;
-    let add = match (magnet, torrent_file) {
-        (Some(magnet), _) => librqbit::AddTorrent::from_url(magnet),
-        (None, Some(bytes)) => librqbit::AddTorrent::from_bytes(bytes),
-        (None, None) => return Err("no magnet link or .torrent file".into()),
-    };
     let start = Settings::load(&state.settings_path)?
         .torrents
         .start_when_added;
-    torrents::add(&session, add, start)
-        .await
-        .map(|_| ())
-        .map_err(|e| format!("{e:#}"))
+    loop {
+        let session = session(&app).await?;
+        let add = match (&magnet, &torrent_file) {
+            (Some(magnet), _) => librqbit::AddTorrent::from_url(magnet),
+            (None, Some(bytes)) => librqbit::AddTorrent::from_bytes(bytes.clone()),
+            (None, None) => return Err("no magnet link or .torrent file".into()),
+        };
+        match torrents::add(&session, add, start).await {
+            Ok(_) => return Ok(()),
+            // The engine restarted meanwhile: add it to the new session, if there is one.
+            Err(_) if session.cancellation_token().is_cancelled() => continue,
+            Err(e) => return Err(format!("{e:#}")),
+        }
+    }
 }
 
 /// A row in the torrent list.
@@ -877,7 +882,11 @@ fn main() {
             }
             // The torrent list is kept between sessions in `saved`. In VPN mode the engine starts
             // once it's connected (`connect`); otherwise now, like plain rqbit.
-            let download_dir = app.path().download_dir()?.join("Clutch");
+            let download_dir = app
+                .path()
+                .download_dir() // an error on Linux without a configured Downloads folder
+                .or_else(|_| app.path().home_dir().map(|home| home.join("Downloads")))?
+                .join("Clutch");
             let saved = app.path().app_data_dir()?.join("session");
             let engine =
                 torrents::Engine::new(download_dir.clone(), Some(saved), settings.torrents);
@@ -888,11 +897,12 @@ fn main() {
             app.manage(uploads::Uploads::load(
                 app.path().app_data_dir()?.join("uploads.json"),
             ));
+            let mut limiter =
+                uploads::RatioLimit::load(app.path().app_data_dir()?.join("ratio-limit.json"));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let engine = handle.state::<torrents::Engine>();
                 let uploads = handle.state::<uploads::Uploads>();
-                let mut limiter = uploads::RatioLimit::default();
                 loop {
                     if let Some(session) = engine.session().await {
                         let limit = engine.ratio_limit();

@@ -280,7 +280,10 @@ $("open-settings").addEventListener("click", async () => {
   selectTab($("tab-general"));
   showSettings(true);
 });
-$("close-settings").addEventListener("click", () => showSettings(false));
+$("close-settings").addEventListener("click", () => {
+  if (saveTimer !== null) saveTorrentSettings(); // don't wait: reopening shows the saved values
+  showSettings(false);
+});
 
 // Tabs (ARIA tabs pattern): click, or Left/Right to move between them.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -356,8 +359,11 @@ const torrentSettings = [
 $("limit-ratio").addEventListener("change", () => {
   $("max-ratio").disabled = !$("limit-ratio").checked; // before the save below checks it
 });
+let saveTimer = null;
 async function saveTorrentSettings() {
-  if (torrentSettings.some(reportInvalid)) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (torrentSettings.some(reportInvalid)) return showSavedFolder();
   const limit = (id) => ($(id).value ? Number($(id).value) : null);
   const settings = {
     downloadFolder: $("download-folder").value || null,
@@ -371,10 +377,22 @@ async function saveTorrentSettings() {
   try {
     await invoke("set_torrent_settings", { settings });
   } catch (error) {
-    notify(`Couldn't change the torrent settings: ${error}`);
+    notify(String(error));
+    showSavedFolder();
   }
 }
-for (const input of torrentSettings) input.addEventListener("change", saveTorrentSettings);
+// After a failed save: the folder field can't be edited, so it must not show one that isn't used.
+async function showSavedFolder() {
+  const settings = await invoke("get_settings").catch(() => null);
+  if (settings) $("download-folder").value = settings.downloadFolder ?? "";
+}
+for (const input of torrentSettings) {
+  input.addEventListener("change", () => {
+    // Each click on a number's arrows is a change, and saving may restart the torrent engine.
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveTorrentSettings, input.type === "number" ? 800 : 0);
+  });
+}
 $("browse-download-folder").addEventListener("click", async () => {
   try {
     const folder = await invoke("pick_download_folder");
