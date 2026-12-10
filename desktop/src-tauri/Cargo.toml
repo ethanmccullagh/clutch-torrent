@@ -15,7 +15,6 @@ rust-ini.workspace = true
 rand.workspace = true
 librqbit.workspace = true
 anyhow.workspace = true
-url.workspace = true
 tokio = { workspace = true, features = ["net"] }
 serde_json.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }

@@ -1,11 +1,44 @@
+//! The encrypted side of the tunnel: boringtun, and the tasks that exchange packets with the peer.
+
+use crate::config::decode_key;
 use anyhow::Result;
 use boringtun::noise::errors::WireGuardError;
 use boringtun::noise::{Tunn, TunnResult};
+use boringtun::x25519::{PublicKey, StaticSecret};
 use core::net::SocketAddr;
+use ini::Ini;
 use std::sync::Arc;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, Mutex};
 use tokio::task::JoinHandle;
+
+pub fn setup_tunnel(conf: Ini) -> (Tunn, SocketAddr) {
+    let private_b64 = conf
+        .get_from(Some("Interface"), "PrivateKey")
+        .expect("config is missing [Interface] PrivateKey");
+    let public_b64 = conf
+        .get_from(Some("Peer"), "PublicKey")
+        .expect("config is missing [Peer] PublicKey");
+    let endpoint: SocketAddr = conf
+        .get_from(Some("Peer"), "Endpoint")
+        .expect("config is missing [Peer] Endpoint")
+        .parse()
+        .expect("[Peer] Endpoint is not an ip:port address");
+
+    let private_key = decode_key(private_b64).expect("invalid [Interface] PrivateKey");
+    let public_key = decode_key(public_b64).expect("invalid [Peer] PublicKey");
+
+    let tunnel = Tunn::new(
+        StaticSecret::from(private_key),
+        PublicKey::from(public_key),
+        None,
+        Some(25),
+        1,
+        None,
+    )
+    .expect("failed to create WireGuard tunnel");
+    (tunnel, endpoint)
+}
 
 /// `tunn` is shared so the caller can read its state (e.g. `Tunn::stats` for the last handshake).
 pub async fn spawn_boring_threads(
@@ -93,14 +126,6 @@ async fn udp_recv_task(
                         result = tunn.decapsulate(None, &[], &mut decrypted_buf);
                     }
                     TunnResult::WriteToTunnelV4(b, _) => {
-                        //parse_and_print_icmp(b);
-
-                        //Drop Proton MTU Probe
-                        // if b.len() > 20 && !b.windows(16).any(|w| w == b"Proton VPN MTU P") {
-                        //     println!("Boring Tunn Recv-----------");
-                        //     parse_and_print_tcp(&b);
-                        // }
-
                         if sender.send(b.to_vec()).await.is_err() {
                             eprintln!("engine channel closed, stopping WireGuard receive task");
                             return;

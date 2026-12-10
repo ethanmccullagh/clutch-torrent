@@ -1,6 +1,5 @@
 use super::*;
-use crate::helper::parse_and_print_icmp_noip;
-use crate::schema::WriteMessage;
+use crate::engine::message::WriteMessage;
 
 /// Ping 8.8.8.8 through an engine ICMP socket.
 #[tokio::test]

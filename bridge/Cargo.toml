@@ -7,13 +7,11 @@ edition = "2021"
 anyhow.workspace = true
 tokio = { workspace = true, features = ["full"] }
 smoltcp.workspace = true
-socks5-impl.workspace = true # To handle the SOCKS5 handshake
 rust-ini.workspace = true
 boringtun.workspace = true
 base64.workspace = true
-etherparse.workspace = true
-managed.workspace = true
-byteorder.workspace = true
-pretty-hex.workspace = true
 bytes.workspace = true
 rand.workspace = true
+
+[dev-dependencies]
+etherparse.workspace = true

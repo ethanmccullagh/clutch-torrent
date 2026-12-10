@@ -1,7 +1,8 @@
+//! Messages to the engine, and what its sockets send back.
+
 use bytes::Bytes;
 use smoltcp::iface::SocketHandle;
 use smoltcp::wire::IpEndpoint;
-use std::net::SocketAddr;
 use tokio::sync::{mpsc, oneshot};
 
 /// `Some((data, from))` is received data; `from` is the sender (port 0 for ICMP). `None` is EOF:
@@ -69,9 +70,4 @@ pub enum ProxyMessage {
         msg: WriteMessage,
     },
     Close,
-}
-
-pub struct ChannelMessage {
-    pub data: Vec<u8>,
-    pub addr: SocketAddr,
 }

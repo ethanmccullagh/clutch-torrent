@@ -1,26 +1,27 @@
 //! Tests that run against a real WireGuard tunnel. They need the config (`$WG_CONFIG_PATH`,
 //! default `cachy3-CA-1208.conf` in the repo root) and network access.
 //!
-//! - `tunnel`:  raw packets through boringtun, no engine
-//! - `icmp`, `tcp`, `udp`, `nat_pmp`: engine sockets driven by `ProxyMessage`s
-//! - `socks5`:  the SOCKS5 server on 127.0.0.1:1080
-//! - `port_forward`: real inbound TCP and UDP from this machine's own network to the VPN's public address
+//! - `tunnel_tests`: raw packets through boringtun, no engine
+//! - `icmp_tests`, `tcp_tests`, `udp_tests`, `nat_pmp_tests`: engine sockets driven by `ProxyMessage`s
+//! - `socks5_tests`: the SOCKS5 server on 127.0.0.1:1080
+//! - `port_forward_tests`: real inbound TCP and UDP from this machine's own network to the VPN's public address
 
-mod icmp;
-mod nat_pmp;
-mod port_forward;
-mod socks5;
-mod tcp;
-mod tunnel;
-mod udp;
+mod icmp_tests;
+mod nat_pmp_tests;
+mod port_forward_tests;
+mod socks5_tests;
+mod tcp_tests;
+mod tunnel_tests;
+mod udp_tests;
 
-use crate::boringthreads::spawn_boring_threads;
-use crate::event_driven_engine::run_engine;
-use crate::schema::{ConnectMessage, ProxyMessage, SocketReadChannel};
-use crate::setup::setup_tunnel;
+use crate::engine::message::{ConnectMessage, ProxyMessage, SocketReadChannel};
+use crate::engine::run_engine;
 use crate::socks5::run_server;
+use crate::wireguard::{setup_tunnel, spawn_boring_threads};
+use etherparse::{Icmpv4Header, Ipv4HeaderSlice, PacketBuilder};
 use ini::Ini;
 use smoltcp::iface::SocketHandle;
+use smoltcp::wire::IpAddress;
 use std::sync::LazyLock;
 use std::time::Duration;
 use tokio::runtime::Runtime;
@@ -151,4 +152,45 @@ async fn recv_packet(
         Ok(None) => panic!("read channel closed"),
         Err(_) => panic!("timed out waiting for data"),
     }
+}
+
+/// Build a raw IPv4 ICMP Echo Request
+fn create_icmp_packet(src: [u8; 4], dst: [u8; 4]) -> Vec<u8> {
+    let builder = PacketBuilder::ipv4(src, dst, 255).icmpv4_echo_request(1234, 1); // ID, Seq
+
+    let payload = b"Hello ProtonVPN";
+    let mut result = Vec::with_capacity(builder.size(payload.len()));
+    builder
+        .write(&mut result, payload)
+        .expect("writing an ICMP packet into a Vec cannot fail");
+    result
+}
+
+fn parse_and_print_icmp_noip(packet: &[u8], addr: IpAddress) -> bool {
+    // Skip IPv4 Header (usually 20 bytes) to get to ICMP
+    if let Ok((icmp_header, _body)) = Icmpv4Header::from_slice(&packet) {
+        println!("   Type: {:?}", icmp_header.icmp_type); // Should be EchoReply (0)
+        println!("   Source IP: {:?}", addr);
+        if matches!(icmp_header.icmp_type, etherparse::Icmpv4Type::EchoReply(_)) {
+            println!("🎉 SUCCESS: Google replied!");
+            return true;
+        }
+    }
+    return false;
+}
+
+fn parse_and_print_icmp(packet: &[u8]) -> bool {
+    // Skip IPv4 Header (usually 20 bytes) to get to ICMP
+    if let Ok(ip_header) = Ipv4HeaderSlice::from_slice(packet) {
+        let icmp_offset = ip_header.slice().len();
+        if let Ok((icmp_header, _body)) = Icmpv4Header::from_slice(&packet[icmp_offset..]) {
+            println!("   Type: {:?}", icmp_header.icmp_type); // Should be EchoReply (0)
+            println!("   Source IP: {:?}", ip_header.source_addr());
+            if matches!(icmp_header.icmp_type, etherparse::Icmpv4Type::EchoReply(_)) {
+                println!("🎉 SUCCESS: Google replied!");
+                return true;
+            }
+        }
+    }
+    return false;
 }

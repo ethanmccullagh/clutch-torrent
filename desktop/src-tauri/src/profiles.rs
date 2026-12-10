@@ -17,7 +17,7 @@ pub enum KeyStore {
     File,
 }
 
-/// What the bridge needs from a config (see `bridge/src/setup.rs`), except the private key.
+/// What the bridge needs from a config (see `bridge/src/config.rs` and `wireguard.rs`), except the private key.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -43,7 +43,7 @@ pub enum KeyError {
 
 impl Profile {
     /// Parse a WireGuard config into a profile (not yet stored) and its private key. Checks what
-    /// `setup.rs` would otherwise panic on.
+    /// the bridge would otherwise panic on.
     pub fn parse(name: String, text: &str) -> Result<(Profile, String), String> {
         let conf = Ini::load_from_str(text).map_err(|e| format!("not a WireGuard config: {e}"))?;
         let get = |section: &str, key: &str| {
@@ -65,7 +65,7 @@ impl Profile {
             ("PrivateKey", &private_key),
             ("PublicKey", &profile.public_key),
         ] {
-            native::helper::decode_key(value).map_err(|e| format!("invalid {key}: {e}"))?;
+            native::config::decode_key(value).map_err(|e| format!("invalid {key}: {e}"))?;
         }
         for (key, value) in [("Address", &profile.address), ("DNS", &profile.dns)] {
             let has_ipv4 = value.split(',').any(|e| {

@@ -109,7 +109,6 @@ pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
 ) -> anyhow::Result<Arc<ManagedTorrent>> {
-    // let add = crate::udp_trackers::strip(add)?;
     // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
     // already there; overwrite checks their pieces and resumes instead of failing.
     let options = AddTorrentOptions {

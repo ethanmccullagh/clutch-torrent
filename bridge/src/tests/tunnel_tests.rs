@@ -1,5 +1,4 @@
 use super::*;
-use crate::helper::{create_icmp_packet, parse_and_print_icmp};
 
 /// A hand-built ping goes through boringtun and the reply comes back, without the engine.
 #[tokio::test]

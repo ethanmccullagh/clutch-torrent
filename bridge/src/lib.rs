@@ -6,20 +6,18 @@
 //! `refuse_connections` holds the port, so no other program can take it and receive traffic
 //! meant for the VPN (the kill switch relies on that).
 
-pub mod boringthreads;
-pub mod event_driven_engine;
-pub mod helper;
+pub mod config;
+mod engine;
 pub mod port_forward;
-pub mod schema;
-pub mod setup;
-pub mod socks5;
+mod socks5;
 #[cfg(test)]
 mod tests;
+mod wireguard;
 
 use anyhow::{Context, Result};
+use engine::message::ProxyMessage;
 use ini::Ini;
 use port_forward::Forwarding;
-use schema::ProxyMessage;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -62,7 +60,7 @@ pub struct Bridge {
 impl Bridge {
     /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
     /// `bind_socks`). Errors a user can fix are returned; port forwarding problems are in
-    /// `mapping` instead, as it keeps retrying. A malformed config still panics in `setup.rs`.
+    /// `mapping` instead, as it keeps retrying. A malformed config still panics.
     pub async fn start(
         conf: Ini,
         port_forwarding: bool,
@@ -72,19 +70,15 @@ impl Bridge {
         let (device_sender, device_receiver) = mpsc::channel::<Vec<u8>>(100);
         let (control_sender, control_receiver) = mpsc::channel::<ProxyMessage>(100);
 
-        let (tunn, endpoint) = setup::setup_tunnel(conf.clone());
+        let (tunn, endpoint) = wireguard::setup_tunnel(conf.clone());
         let tunn = Arc::new(Mutex::new(tunn));
-        let tunnel_tasks = boringthreads::spawn_boring_threads(
-            tunn.clone(),
-            endpoint,
-            vpn_receiver,
-            device_sender,
-        )
-        .await
-        .context("failed to bind UDP socket for the WireGuard tunnel")?
-        .iter()
-        .map(|task| task.abort_handle())
-        .collect();
+        let tunnel_tasks =
+            wireguard::spawn_boring_threads(tunn.clone(), endpoint, vpn_receiver, device_sender)
+                .await
+                .context("failed to bind UDP socket for the WireGuard tunnel")?
+                .iter()
+                .map(|task| task.abort_handle())
+                .collect();
 
         // From here on, an early return drops the Bridge, which stops what was started.
         let mut bridge = Bridge {
@@ -95,8 +89,7 @@ impl Bridge {
             incoming: Arc::default(),
         };
         bridge.tasks.spawn(async move {
-            event_driven_engine::run_engine(conf, device_receiver, vpn_sender, control_receiver)
-                .await;
+            engine::run_engine(conf, device_receiver, vpn_sender, control_receiver).await;
             "engine"
         });
         bridge.mapping = port_forwarding.then(|| {

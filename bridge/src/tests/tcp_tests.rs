@@ -1,5 +1,5 @@
 use super::*;
-use crate::schema::WriteMessage;
+use crate::engine::message::WriteMessage;
 use bytes::Bytes;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 
