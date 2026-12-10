@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tauri::async_runtime::{JoinHandle, Mutex};
 use tauri::{Manager, State};
 use tokio::net::TcpListener;
+use torrents::TorrentSettings;
 
 /// Saved in `<app config dir>/settings.json`. The proxy port is read once at startup.
 #[derive(Serialize, Deserialize)]
@@ -33,6 +34,8 @@ struct Settings {
     forwarded_port: Option<u16>,
     /// "light" or "dark". Given to the page before it loads (see `main`), so there's no flash.
     theme: String,
+    #[serde(flatten)]
+    torrents: TorrentSettings,
 }
 
 impl Default for Settings {
@@ -45,6 +48,7 @@ impl Default for Settings {
             config_path: String::new(),
             forwarded_port: None,
             theme: "dark".into(),
+            torrents: TorrentSettings::default(),
         }
     }
 }
@@ -127,8 +131,8 @@ struct Status {
     /// The status bar's globe (see `connection_state`) and why.
     connection: &'static str,
     connection_reason: String,
-    /// Nodes in the DHT routing table: 0 until the DHT reaches the network.
-    dht_nodes: usize,
+    /// Nodes in the DHT routing table: 0 until the DHT reaches the network, `None` with DHT off.
+    dht_nodes: Option<usize>,
 }
 
 /// A live tunnel handshakes every 2 minutes (25 s keepalive); older than this, it's dead.
@@ -137,20 +141,26 @@ const HANDSHAKE_STALE: std::time::Duration = std::time::Duration::from_secs(180)
 /// Like qBittorrent's globe: "online" once a peer has connected in, "firewalled" while we can
 /// reach out but nobody has reached in yet, "disconnected" when the network can't be reached.
 /// `vpn`: the running bridge's handshake age and incoming connection count. Without a VPN
-/// profile the engine runs directly and only DHT nodes tell whether the network works.
+/// profile the engine runs directly and only DHT nodes tell whether the network works: "unknown"
+/// with DHT off (`dht_nodes`: `None`).
 fn connection_state(
     vpn: Option<(Option<std::time::Duration>, u64)>,
     vpn_configured: bool,
-    dht_nodes: usize,
+    dht_nodes: Option<usize>,
 ) -> (&'static str, String) {
     let Some((handshake_age, incoming)) = vpn else {
         return match (vpn_configured, dht_nodes) {
             (true, _) => ("disconnected", "The VPN is disconnected.".into()),
-            (false, 0) => (
+            (false, None) => (
+                "unknown",
+                "Not through a VPN. With DHT off, Clutch can't tell whether the network works."
+                    .into(),
+            ),
+            (false, Some(0)) => (
                 "disconnected",
                 "No DHT nodes yet: can't reach the network.".into(),
             ),
-            (false, n) => (
+            (false, Some(n)) => (
                 "online",
                 format!("Online directly, not through a VPN ({n} DHT nodes)."),
             ),
@@ -171,19 +181,20 @@ fn connection_state(
         }
         Some(_) => {}
     }
-    if dht_nodes == 0 {
+    if dht_nodes == Some(0) {
         return (
             "firewalled",
             "The tunnel is up, but no DHT nodes yet.".into(),
         );
     }
+    let dht = dht_nodes.map_or("DHT off".into(), |n| format!("{n} DHT nodes"));
     if incoming == 0 {
         let reason = format!(
-            "No incoming connections yet: other peers may not be able to reach you ({dht_nodes} DHT nodes)."
+            "No incoming connections yet: other peers may not be able to reach you ({dht})."
         );
         return ("firewalled", reason);
     }
-    let reason = format!("{incoming} incoming connections, {dht_nodes} DHT nodes.");
+    let reason = format!("{incoming} incoming connections, {dht}.");
     ("online", reason)
 }
 
@@ -198,10 +209,8 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
         None => None,
     };
     let dht_nodes = match app.state::<torrents::Engine>().session().await {
-        Some(session) => session
-            .get_dht()
-            .map_or(0, |d| d.stats().routing_table_size),
-        None => 0,
+        Some(session) => session.get_dht().map(|d| d.stats().routing_table_size),
+        None => Some(0),
     };
     let vpn_configured = !Settings::load(&state.settings_path).profiles.is_empty();
     let (connection, connection_reason) = connection_state(vpn, vpn_configured, dht_nodes);
@@ -389,6 +398,8 @@ struct SettingsView {
     profiles: Vec<Profile>,
     active_profile: Option<String>,
     port_forwarding: bool,
+    #[serde(flatten)]
+    torrents: TorrentSettings,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
@@ -399,6 +410,7 @@ fn settings_view(state: &AppState) -> SettingsView {
         profiles: settings.profiles,
         active_profile: settings.active_profile,
         port_forwarding: settings.port_forwarding,
+        torrents: settings.torrents,
     }
 }
 
@@ -415,6 +427,21 @@ fn set_proxy_port(state: State<'_, AppState>, port: u16) -> Result<SettingsView,
     }
     Settings::update(&state.settings_path, |s| s.proxy_port = port)?;
     Ok(settings_view(&state))
+}
+
+/// Save the Torrents tab's settings and apply them. Some restart the torrent engine.
+#[tauri::command]
+async fn set_torrent_settings(
+    state: State<'_, AppState>,
+    engine: State<'_, torrents::Engine>,
+    settings: TorrentSettings,
+) -> Result<(), String> {
+    settings.check()?;
+    Settings::update(&state.settings_path, |s| s.torrents = settings)?;
+    engine
+        .set_settings(settings)
+        .await
+        .map_err(|e| format!("{e:#}"))
 }
 
 /// Why `import_profile` failed. `keyringUnavailable`: the frontend offers to save the key in a
@@ -709,7 +736,7 @@ fn main() {
             // engine starts once it's connected (`connect`); without one, now, like plain rqbit.
             let download_dir = app.path().download_dir()?.join("Clutch");
             let saved = app.path().app_data_dir()?.join("session");
-            let engine = torrents::Engine::new(download_dir, Some(saved));
+            let engine = torrents::Engine::new(download_dir, Some(saved), settings.torrents);
             if settings.profiles.is_empty() && settings.config_path.is_empty() {
                 tauri::async_runtime::block_on(engine.run(torrents::Route::Direct))?;
             }
@@ -751,6 +778,7 @@ fn main() {
             get_settings,
             set_proxy_port,
             set_theme,
+            set_torrent_settings,
             import_profile,
             delete_profile,
             add_torrent,
@@ -777,10 +805,16 @@ mod tests {
         assert_eq!(settings.active_profile, None);
         assert!(settings.port_forwarding);
         assert_eq!(settings.forwarded_port, None);
+        assert_eq!(settings.torrents, TorrentSettings::default());
 
         settings.active_profile = Some("abc".into());
         settings.port_forwarding = false;
         settings.forwarded_port = Some(42351);
+        settings.torrents = serde_json::from_str(
+            r#"{ "downloadLimit": 500, "uploadLimit": null, "maxPeers": 50, "useDht": false }"#,
+        )
+        .unwrap();
+        assert_ne!(settings.torrents, TorrentSettings::default());
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path);
         std::fs::remove_file(&path).unwrap();
@@ -789,6 +823,7 @@ mod tests {
         assert_eq!(loaded.config_path, ""); // not written when empty
         assert!(!loaded.port_forwarding);
         assert_eq!(loaded.forwarded_port, Some(42351));
+        assert_eq!(loaded.torrents, settings.torrents);
     }
 
     #[test]
@@ -796,15 +831,19 @@ mod tests {
         use std::time::Duration;
         let state = |vpn, configured, dht| connection_state(vpn, configured, dht).0;
         let fresh = Some(Duration::from_secs(30));
-        assert_eq!(state(None, true, 50), "disconnected"); // VPN profile, not connected
-        assert_eq!(state(None, false, 0), "disconnected"); // direct, no network
-        assert_eq!(state(None, false, 50), "online"); // direct
-        assert_eq!(state(Some((None, 0)), true, 0), "disconnected"); // no handshake yet
+        assert_eq!(state(None, true, Some(50)), "disconnected"); // VPN profile, not connected
+        assert_eq!(state(None, false, Some(0)), "disconnected"); // direct, no network
+        assert_eq!(state(None, false, Some(50)), "online"); // direct
+        assert_eq!(state(Some((None, 0)), true, Some(0)), "disconnected"); // no handshake yet
         let stale = Some(Duration::from_secs(400));
-        assert_eq!(state(Some((stale, 5)), true, 50), "disconnected");
-        assert_eq!(state(Some((fresh, 5)), true, 0), "firewalled"); // no DHT nodes
-        assert_eq!(state(Some((fresh, 0)), true, 50), "firewalled"); // nobody reached in
-        assert_eq!(state(Some((fresh, 3)), true, 50), "online");
+        assert_eq!(state(Some((stale, 5)), true, Some(50)), "disconnected");
+        assert_eq!(state(Some((fresh, 5)), true, Some(0)), "firewalled"); // no DHT nodes
+        assert_eq!(state(Some((fresh, 0)), true, Some(50)), "firewalled"); // nobody reached in
+        assert_eq!(state(Some((fresh, 3)), true, Some(50)), "online");
+        // DHT off
+        assert_eq!(state(None, false, None), "unknown");
+        assert_eq!(state(Some((fresh, 0)), true, None), "firewalled");
+        assert_eq!(state(Some((fresh, 3)), true, None), "online");
     }
 
     #[test]

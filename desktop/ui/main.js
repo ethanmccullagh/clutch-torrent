@@ -258,6 +258,10 @@ $("open-settings").addEventListener("click", async () => {
   $("proxy-port-active").textContent = settings.activeProxyPort
     ? `In use now: ${settings.activeProxyPort}.`
     : "No port is in use now, so the torrent engine is off.";
+  $("download-limit").value = settings.downloadLimit ?? "";
+  $("upload-limit").value = settings.uploadLimit ?? "";
+  $("max-peers").value = settings.maxPeers;
+  $("use-dht").checked = settings.useDht;
   selectTab($("tab-general"));
   showSettings(true);
 });
@@ -307,6 +311,37 @@ $("proxy-port").addEventListener("change", async () => {
     $("settings-error").textContent = String(error);
   }
 });
+
+// ---- Torrents tab ----
+// TODO: the download folder, "start when added" and ratio aren't loaded, saved or used yet.
+function reportInvalid(input) {
+  if (input.checkValidity()) return false;
+  notify(`${input.labels[0].textContent}: ${input.validationMessage}`);
+  return true;
+}
+// All are saved together, so none are while one is invalid.
+const torrentSettings = ["download-limit", "upload-limit", "max-peers", "use-dht"].map($);
+for (const input of torrentSettings) {
+  input.addEventListener("change", async () => {
+    if (torrentSettings.some(reportInvalid)) return;
+    const limit = (id) => ($(id).value ? Number($(id).value) : null);
+    const settings = {
+      downloadLimit: limit("download-limit"),
+      uploadLimit: limit("upload-limit"),
+      maxPeers: Number($("max-peers").value),
+      useDht: $("use-dht").checked,
+    };
+    try {
+      await invoke("set_torrent_settings", { settings });
+    } catch (error) {
+      notify(`Couldn't change the torrent settings: ${error}`);
+    }
+  });
+}
+$("limit-ratio").addEventListener("change", () => {
+  $("max-ratio").disabled = !$("limit-ratio").checked;
+});
+$("max-ratio").addEventListener("change", () => reportInvalid($("max-ratio")));
 
 $("add-form").addEventListener("submit", async (event) => {
   const magnet = $("magnet").value.trim();
@@ -430,14 +465,19 @@ $("delete-profile-form").addEventListener("submit", async (event) => {
 });
 
 // ---- Connection (the VPN bridge) ----
-const CONNECTION_LABELS = { online: "Online", firewalled: "Firewalled", disconnected: "Disconnected" };
+const CONNECTION_LABELS = {
+  online: "Online",
+  firewalled: "Firewalled",
+  disconnected: "Disconnected",
+  unknown: "Unknown",
+};
 
 function showStatus(status) {
   const globe = $("connection");
   globe.dataset.state = status.connection;
   globe.title = `${CONNECTION_LABELS[status.connection]}: ${status.connectionReason}`;
   globe.setAttribute("aria-label", `Connection: ${globe.title}`);
-  $("dht-nodes").textContent = status.dhtNodes;
+  $("dht-nodes").textContent = status.dhtNodes ?? "off";
   $("vpn-state").textContent = status.running ? "Connected" : "Disconnected";
   $("vpn-icon").classList.toggle("on", status.running);
   // Forwarded port, after the VPN state: only while connected with port forwarding on (granted,
