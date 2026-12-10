@@ -3,7 +3,6 @@
 
 mod profiles;
 mod torrents;
-mod udp_trackers;
 mod uploads;
 
 use native::{bind_socks, refuse_connections, Bridge, DEFAULT_SOCKS_PORT};

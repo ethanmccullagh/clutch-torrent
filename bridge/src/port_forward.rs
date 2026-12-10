@@ -68,7 +68,7 @@ async fn keep_mapping(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Sender
     let mut nat = match NatPmp::new(proxy_tx.clone()).await {
         Ok(nat) => nat,
         Err(e) => {
-            state.send_replace(Err(format!("{e:#}"))); // only when the engine is gone
+            let _ = state.send_replace(Err(format!("{e:#}"))); // only when the engine is gone
             return;
         }
     };
@@ -103,7 +103,7 @@ async fn keep_mapping(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Sender
                 eprintln!("NAT-PMP failed, retrying: {e}");
                 if expires.is_none_or(|t| tokio::time::Instant::now() >= t) {
                     expires = None;
-                    state.send_replace(Err(e));
+                    let _ = state.send_replace(Err(e));
                 }
                 let wait = BACKOFF_SECS[failures.min(BACKOFF_SECS.len() - 1)];
                 failures += 1;

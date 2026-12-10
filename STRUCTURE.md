@@ -35,8 +35,7 @@ the crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target
 │   │   ├── icons/            generated from desktop/ui/icons/clutch-logo.svg
 │   │   └── src/
 │   │       ├── main.rs       Tauri commands: bridge start/stop, settings, torrents
-│   │       ├── torrents.rs   librqbit session, proxied through the bridge
-│   │       └── udp_trackers.rs  strips udp:// trackers before adding a torrent
+│   │       └── torrents.rs   librqbit session, proxied through the bridge
 │   └── ui/               frontend: plain HTML/JS/CSS, no npm
 ├── scripts/              install-desktop-entry.sh (Linux taskbar icon for dev builds)
 ├── README.md             what it is, for users
