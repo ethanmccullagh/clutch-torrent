@@ -60,7 +60,7 @@ The app icons in `desktop/src-tauri/icons/` are generated from the logo, `deskto
 
 ## Releases
 
-`.github/workflows/linux-appimage.yml` builds the Linux AppImage on GitHub. Pushing a tag like `v0.1.0` publishes it as a GitHub Release; a manual run (Actions → Linux AppImage → Run workflow) keeps it as a downloadable artifact. CI only builds: the tests need a private WireGuard config.
+`.github/workflows/release.yml` builds on GitHub: a Linux AppImage, Windows installers (NSIS `.exe` for the current user, `.msi` for all users) and a universal macOS `.dmg` (Apple Silicon and Intel). Pushing a tag like `v0.1.0` publishes all three as one GitHub Release once every platform has built; a manual run (Actions → Release → Run workflow) keeps them as downloadable artifacts. The builds are unsigned, so macOS and Windows warn on first launch. CI only builds: the tests need a private WireGuard config.
 
 ## Tests
 
