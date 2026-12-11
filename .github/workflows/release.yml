@@ -10,7 +10,7 @@ on:
     tags: ["v*"]
     # TEMPORARY: test the builds before release.yml is on main (needed for manual runs).
     # Remove before merging. With both, a push matching either runs the workflow.
-    branches: [torrent-settings]
+    branches: [build-scripts]
   workflow_dispatch:
 
 permissions:
