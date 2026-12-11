@@ -137,7 +137,8 @@ body {
   color: var(--primary);
   padding: 0.45rem 0.5rem;
 }
-.button:disabled {
+.button:disabled,
+input:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -485,7 +486,7 @@ tbody tr:focus-visible {
 }
 .connection {
   margin-right: 0.4rem;
-  color: var(--on-surface-muted); /* until the first status arrives */
+  color: var(--on-surface-muted); /* "unknown", and until the first status arrives */
   cursor: help;
 }
 .vpn {
@@ -494,6 +495,9 @@ tbody tr:focus-visible {
 }
 .vpn.on {
   color: var(--success);
+}
+.vpn.off {
+  color: var(--on-surface-muted); /* VPN mode off */
 }
 .peers {
   margin-right: 0.3rem;
@@ -570,6 +574,37 @@ legend {
   color: var(--on-surface-muted);
   margin-bottom: 0.25rem;
 }
+/* Settings groups: a line between them, and a heading above each. */
+.group + .group,
+form + .group {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--divider);
+}
+.group > legend {
+  float: left; /* below the border and padding, not on the border line */
+  width: 100%;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on-surface);
+}
+.group > legend + * {
+  clear: both;
+}
+.field-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.field-row label {
+  margin-top: 0;
+}
+.field-row > div,
+.field-row > input {
+  flex: 1;
+  min-width: 0;
+}
 label.choice {
   display: flex;
   align-items: center;
@@ -583,6 +618,44 @@ input[type="radio"],
 input[type="checkbox"] {
   width: auto;
   accent-color: var(--primary);
+}
+/* A checkbox drawn as a toggle switch; the thumb is the ::before. */
+input[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 2.5rem;
+  height: 1.375rem;
+  margin: 0;
+  padding: 0.125rem;
+  border: 2px solid var(--on-surface-muted);
+  border-radius: 1rem;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 0.875rem;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--on-surface-muted);
+  transition: transform 0.15s;
+}
+input[role="switch"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[role="switch"]:checked::before {
+  background: var(--on-primary);
+  transform: translateX(1.125rem);
+}
+/* In CSS, so it always matches the switch, also when main.js sets it. */
+.switch-state::before {
+  content: "OFF";
+}
+:checked + .switch-state::before {
+  content: "ON";
 }
 input:focus,
 select:focus {

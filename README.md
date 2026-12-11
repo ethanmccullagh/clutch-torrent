@@ -13,8 +13,8 @@ system-wide VPN to switch on, no admin rights, nothing to install besides the ap
 ## Why Clutch
 
 - **Nothing leaks.** Peers, trackers, the DHT and even DNS lookups all go through the VPN. If
-  the VPN is disconnected, Clutch doesn't fall back to your real connection: torrents simply
-  wait until it's back.
+  the VPN is disconnected, Clutch doesn't fall back to your real connection: torrents stop
+  until it's back.
 - **Only torrents use the VPN.** Browsing, games and video calls keep your normal speed and
   location.
 - **Port forwarding, automatically.** With Proton VPN, Clutch asks the server for a forwarded
@@ -45,9 +45,12 @@ system-wide VPN to switch on, no admin rights, nothing to install besides the ap
 3. Open **Settings → VPN**, click **Import config…**, choose your WireGuard `.conf` file, then
    click **Connect**. Clutch keeps a copy as a profile (the private key goes in your system
    keyring), so you can switch between several configs and delete the original file. Leave **Port forwarding** on if you use a Proton P2P server.
+   No VPN? Turn off **VPN mode** in **Settings → General** and restart Clutch. Torrents then use
+   your real IP address, like in any other torrent client.
 4. Add a torrent with a magnet link or a `.torrent` file.
 
-Downloads are saved to the `Clutch` folder in your Downloads folder.
+Downloads are saved to the `Clutch` folder in your Downloads folder, unless you choose another one
+in **Settings → Torrents**.
 
 The status bar shows whether the VPN is connected and, with port forwarding, the address and
 port other peers use to reach you.
@@ -61,7 +64,8 @@ port other peers use to reach you.
   Clutch keeps retrying and shows why in the status bar until the port is ready.
 - **IPv4 only.** Peers reachable only over IPv6 are skipped.
 - **Other apps can use the VPN too.** Clutch runs a SOCKS5 proxy on `127.0.0.1:1080` (port
-  changeable in Settings) that any app with proxy support can use while Clutch is open.
+  changeable in Settings) that any app with proxy support can use while Clutch is connected
+  to the VPN.
 
 ## Status
 

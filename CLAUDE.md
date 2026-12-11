@@ -14,9 +14,10 @@ See README.md for what the app is (user-facing) and DEVELOPMENT.md for how it is
 
 ## Clutch
 
-- Kill switch: the app binds the SOCKS5 port (settings.json, default 1080) once at startup and holds it until exit. Exactly one of the bridge's SOCKS5 server and `native::refuse_connections` accepts on it at a time (`BridgeSlot`). Never point anything at a proxy port the app doesn't hold.
+- VPN mode (settings.json `vpnMode`, on by default; read once at startup, so one run never switches): on, torrents only ever run through the bridge; off, no bridge and no proxy port, and the engine runs directly. Unreadable settings count as on, with nothing running: never fall back to defaults or to `Route::Direct`.
+- Kill switch (VPN mode): the app binds the SOCKS5 port (settings.json, default 1080) once at startup and holds it until exit. Exactly one of the bridge's SOCKS5 server and `native::refuse_connections` accepts on it at a time (`BridgeSlot`). Never point anything at a proxy port the app doesn't hold.
 - Port forwarding (on by default): the torrent session listens on 127.0.0.1:<Proton's public port> (TCP only) and announces it. librqbit fixes the announced port at session start, so a new port restarts the session (`torrents::Engine::run`); the last port is saved in settings.json so a normal start needs no restart.
-- Torrent engine routes (`torrents::Route`): with no VPN config saved it runs like plain rqbit (real IP, UPnP, local discovery) from startup; with one, it starts only once the VPN connects, through the proxy. `Engine::run` stops the old session before starting the new one, so direct and VPN sessions never overlap.
+- Torrent engine routes (`torrents::Route`): with VPN mode off it runs like plain rqbit (real IP, UPnP, local discovery) from startup; with it on, it starts only once the VPN connects, through the proxy, and stops on disconnect or when a part of the bridge fails (`watch_bridge`). `Engine::run` stops the old session before starting the new one, so direct and VPN sessions never overlap.
 - `Bridge::start` must return user-fixable problems as errors, and runs in its own task so a panic on a malformed config (`config.rs`, `wireguard.rs`) becomes an error.
 - Frontend (`desktop/ui/`): plain files, `window.__TAURI__`, no npm. Use the CSS variables in `styles.css`, never literal colours (light and dark themes). The CSP forbids inline `<script>` and `style=`.
 

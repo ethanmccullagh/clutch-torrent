@@ -72,7 +72,7 @@
         <h2>Settings</h2>
       </div>
       <div class="tabs" role="tablist" aria-label="Settings" aria-orientation="vertical">
-        <!-- Material "tune" and "shield" (the status bar's VPN icon). -->
+        <!-- Material "tune", "shield" (the status bar's VPN icon) and "download". -->
         <button role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z" /></svg
@@ -83,50 +83,135 @@
             <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" /></svg
           >VPN
         </button>
+        <button role="tab" id="tab-torrents" aria-controls="panel-torrents" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" /></svg
+          >Torrents
+        </button>
       </div>
 
       <section id="panel-general" role="tabpanel" aria-labelledby="tab-general" tabindex="0">
-        <fieldset>
+        <fieldset class="group">
+          <legend>VPN mode</legend>
+          <label class="choice">
+            <input id="vpn-mode" type="checkbox" role="switch" aria-labelledby="vpn-mode-label" aria-describedby="vpn-mode-hint" />
+            <strong class="switch-state" aria-hidden="true"></strong>
+          </label>
+          <label id="vpn-mode-label" class="choice" for="vpn-mode">Only run torrents through the VPN <em>(requires restart)</em></label>
+          <p id="vpn-mode-hint" class="hint">
+            On: Clutch connects the VPN when it starts, and torrents stop if it fails.<br />
+            Off: Clutch doesn't use the VPN, and torrents use your real IP address.
+          </p>
+        </fieldset>
+        <fieldset class="group">
           <legend>Theme</legend>
           <label class="choice"><input type="radio" name="theme" value="light" /> Light</label>
           <label class="choice"><input type="radio" name="theme" value="dark" /> Dark</label>
         </fieldset>
-        <label for="proxy-port">Proxy port</label>
-        <input id="proxy-port" type="number" min="1024" max="65535" required aria-describedby="proxy-port-hint" />
-        <p id="proxy-port-hint" class="hint">
-          Connects the torrent engine to the VPN on 127.0.0.1. Clutch keeps this port reserved while
-          it runs, so no other program can take it. A change takes effect after restarting Clutch.
-          <span id="proxy-port-active"></span>
-        </p>
-        <p id="settings-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="panel-torrents" role="tabpanel" aria-labelledby="tab-torrents" tabindex="0" hidden>
+        <fieldset class="group">
+          <legend>Adding torrents</legend>
+          <label for="download-folder">Download folder</label>
+          <div class="field-row">
+            <input id="download-folder" readonly aria-describedby="download-folder-hint" />
+            <button id="browse-download-folder" type="button" class="button outlined">Browse…</button>
+          </div>
+          <p id="download-folder-hint" class="hint">Used for new torrents; torrents already added stay where they are. Changing it reconnects all torrents, which takes a few seconds.</p>
+          <label class="choice"><input id="start-when-added" type="checkbox" checked /> Start torrents when added</label>
+        </fieldset>
+
+        <fieldset class="group" aria-describedby="speed-hint">
+          <legend>Speed limits</legend>
+          <div class="field-row">
+            <div>
+              <label for="download-limit">Download (KB/s)</label>
+              <input id="download-limit" type="number" min="64" max="4000000" placeholder="Unlimited" />
+            </div>
+            <div>
+              <label for="upload-limit">Upload (KB/s)</label>
+              <input id="upload-limit" type="number" min="64" max="4000000" placeholder="Unlimited" />
+            </div>
+          </div>
+          <p id="speed-hint" class="hint">Shared by all torrents. Empty means no limit; the minimum is 64.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Connections</legend>
+          <label for="max-peers">Maximum peers per torrent</label>
+          <input id="max-peers" type="number" min="1" max="1000" value="128" required />
+          <label class="choice">
+            <input id="use-dht" type="checkbox" checked aria-describedby="dht-hint" />
+            Find peers with DHT
+          </label>
+          <p id="dht-hint" class="hint">
+            Finds peers without a tracker. Magnet links that list no trackers need it.
+          </p>
+          <p class="hint">Changing either setting reconnects all torrents, which takes a few seconds.</p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Seeding</legend>
+          <label class="choice">
+            <input id="limit-ratio" type="checkbox" aria-controls="max-ratio" />
+            Stop seeding at a ratio
+          </label>
+          <label for="max-ratio">Ratio</label>
+          <input id="max-ratio" type="number" min="0.1" max="100" step="0.1" value="2" required disabled aria-describedby="ratio-hint" />
+          <p id="ratio-hint" class="hint">Uploaded ÷ size. At 2, a torrent stops after uploading twice its size. Start it again to keep seeding.</p>
+        </fieldset>
       </section>
 
       <section id="panel-vpn" role="tabpanel" aria-labelledby="tab-vpn" tabindex="0" hidden>
         <form id="connection-form">
-          <label for="profile">WireGuard profile</label>
-          <select id="profile" required aria-describedby="profile-hint"></select>
-          <div class="field-actions">
-            <button id="open-import" type="button" class="button outlined">Import config…</button>
-            <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
-          </div>
-          <p id="profile-hint" class="hint">
-            Imported configs are kept by Clutch, with their private key in the system keyring.
-            Disconnect to switch profiles.
-          </p>
-          <label class="choice">
-            <input id="port-forwarding" type="checkbox" aria-describedby="port-forwarding-hint" />
-            Port forwarding
-          </label>
-          <p id="port-forwarding-hint" class="hint">
-            Asks the VPN server for a port so other peers can connect to you. Needs a server that
-            supports it (Proton: P2P servers).
-          </p>
-          <p id="connection-error" class="error" role="alert"></p>
-          <div class="dialog-actions">
-            <button id="stop" type="button" class="button outlined" disabled>Disconnect</button>
-            <button id="start" type="submit" class="button contained">Connect</button>
-          </div>
+          <fieldset class="group">
+            <legend>Profile</legend>
+            <label for="profile">WireGuard profile</label>
+            <select id="profile" required aria-describedby="profile-hint"></select>
+            <div class="field-actions">
+              <button id="open-import" type="button" class="button outlined">Import config…</button>
+              <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
+            </div>
+            <p id="profile-hint" class="hint">
+              Imported configs are kept by Clutch, with their private key in the system keyring.
+              Disconnect to switch profiles.
+            </p>
+            <p id="vpn-mode-off" class="hint" hidden>
+              VPN mode is off, so you can't connect. Turn it on in the General tab, then restart Clutch.
+            </p>
+            <p id="connection-error" class="error" role="alert"></p>
+            <div class="dialog-actions">
+              <button id="stop" type="button" class="button outlined" disabled>Disconnect</button>
+              <button id="start" type="submit" class="button contained">Connect</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>Port forwarding</legend>
+            <label class="choice">
+              <input id="port-forwarding" type="checkbox" aria-describedby="port-forwarding-hint" />
+              Use port forwarding
+            </label>
+            <p id="port-forwarding-hint" class="hint">
+              Asks the VPN server for a port so other peers can connect to you. Needs a server that
+              supports it (Proton: P2P servers). Disconnect to change it.
+            </p>
+          </fieldset>
         </form>
+
+        <!-- Outside the form: Enter here saves the port instead of connecting. -->
+        <fieldset class="group">
+          <legend>Proxy port</legend>
+          <label for="proxy-port">Port on 127.0.0.1</label>
+          <input id="proxy-port" type="number" min="1024" max="65535" required aria-describedby="proxy-port-hint" />
+          <p id="proxy-port-hint" class="hint">
+            Connects the torrent engine to the VPN. Clutch keeps this port reserved while it runs, so
+            no other program can take it. A change takes effect after restarting Clutch.
+            <span id="proxy-port-active"></span>
+          </p>
+          <p id="settings-error" class="error" role="alert"></p>
+        </fieldset>
       </section>
     </main>
 
@@ -212,6 +297,20 @@
         <div class="dialog-actions">
           <button type="button" class="button text" data-close>Cancel</button>
           <button type="submit" class="button contained">Save to file</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="vpn-mode-dialog" aria-labelledby="vpn-mode-title" aria-describedby="vpn-mode-text">
+      <form id="vpn-mode-form" method="dialog">
+        <h2 id="vpn-mode-title">Turn off VPN mode?</h2>
+        <p id="vpn-mode-text">
+          From the next start, all torrents, including the ones already in your list, connect
+          directly. Peers and trackers will see your real IP address.
+        </p>
+        <div class="dialog-actions">
+          <button type="button" class="button text" data-close>Cancel</button>
+          <button type="submit" class="button contained">Turn off</button>
         </div>
       </form>
     </dialog>

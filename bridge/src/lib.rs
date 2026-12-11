@@ -126,6 +126,16 @@ impl Bridge {
         self.incoming.load(Ordering::Relaxed)
     }
 
+    /// What stopped by itself, if anything: the bridge can't work any more and should be stopped.
+    pub fn failed(&mut self) -> Option<&'static str> {
+        if self.tunnel_tasks.iter().any(|task| task.is_finished()) {
+            return Some("WireGuard tunnel");
+        }
+        self.tasks
+            .try_join_next()
+            .map(|task| task.unwrap_or("a task (panicked)"))
+    }
+
     /// Wait until the engine or the SOCKS5 server stops; returns which one.
     pub async fn wait(&mut self) -> &'static str {
         match self.tasks.join_next().await {
@@ -150,6 +160,31 @@ impl Drop for Bridge {
 mod socks_port_tests {
     use super::*;
     use tokio::io::AsyncReadExt;
+
+    /// No handshake here, so this can't disturb the shared tunnel: the peer is a local port
+    /// nothing answers on.
+    #[tokio::test]
+    async fn a_stopped_part_is_reported() {
+        let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=";
+        let conf = Ini::load_from_str(&format!(
+            "[Interface]\nPrivateKey = {key}\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n\
+             [Peer]\nPublicKey = {key}\nEndpoint = 127.0.0.1:9\n"
+        ))
+        .unwrap();
+        for part in 0..2 {
+            let socks = bind_socks(0).await.unwrap();
+            let mut bridge = Bridge::start(conf.clone(), false, socks).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(bridge.failed(), None);
+            match part {
+                0 => bridge.tunnel_tasks[0].abort(),
+                _ => bridge.tasks.abort_all(),
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(bridge.failed().is_some());
+            bridge.stop().await;
+        }
+    }
 
     /// While refusing, the port stays taken and connections are closed at once.
     #[tokio::test]
