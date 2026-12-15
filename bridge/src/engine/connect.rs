@@ -8,8 +8,12 @@ use smoltcp::socket::{icmp, tcp, udp};
 use smoltcp::time::Duration;
 use smoltcp::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
 
-// Each direction; caps the TCP window, so too small throttles every connection.
-const TCP_BUFFER_SIZE: usize = 64 * 1024;
+// The receive buffer is the advertised window (smoltcp scales it), so it caps each connection's
+// download at about size / round trip: 64 KiB held a connection to ~4.5 MB/s at 15 ms. Bigger
+// costs memory per connection (up to 128 peers per torrent), so 512 KiB.
+const TCP_RX_BUFFER_SIZE: usize = 512 * 1024;
+// Caps each connection's upload the same way.
+const TCP_TX_BUFFER_SIZE: usize = 64 * 1024;
 // Without a timeout, a closing socket whose peer vanished retransmits its FIN forever and is never pruned.
 const TCP_TIMEOUT: Duration = Duration::from_secs(60);
 // Fewer drops all but the first packets of a burst (e.g. DHT replies).
@@ -89,8 +93,8 @@ impl Engine {
                 "TCP connect to {remote} refused: only IPv4 is supported"
             ));
         }
-        let buffer = || tcp::SocketBuffer::new(vec![0; TCP_BUFFER_SIZE]);
-        let mut socket = tcp::Socket::new(buffer(), buffer());
+        let buffer = |size| tcp::SocketBuffer::new(vec![0; size]);
+        let mut socket = tcp::Socket::new(buffer(TCP_RX_BUFFER_SIZE), buffer(TCP_TX_BUFFER_SIZE));
         socket.set_timeout(Some(TCP_TIMEOUT));
         let port = self.pick_port(local_port)?;
         if connect {
