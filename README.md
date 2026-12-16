@@ -40,7 +40,8 @@
      AppImage managers such as Gear Lever can keep it up to date.
 3. **Get a WireGuard config** from your VPN provider (see
    [Getting a WireGuard config](#getting-a-wireguard-config) below).
-4. **Connect.** Open **Settings → VPN**, click **Import config…**, choose your `.conf` file, then
+## Connect 
+Open **Settings → VPN**, click **Import config…**, choose your `.conf` file, then
    click **Connect**. Clutch keeps a copy as a profile (the private key goes in your system
    keyring), so you can switch between several configs and delete the original file. Leave
    **Port forwarding** on if you use a Proton P2P server.
