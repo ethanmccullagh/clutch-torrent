@@ -16,29 +16,56 @@
     <header id="app-bar" class="app-bar">
       <h1 class="visually-hidden">Clutch</h1>
       <!-- Icon and label like the toolbar buttons, but filled: the main action. -->
-      <button id="open-add" class="button contained icon-button add" title="Add torrent">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>Add
+      <button
+        id="open-add"
+        class="button contained icon-button add"
+        title="Add torrent"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg
+        >Add
       </button>
       <!-- Acts on the selected torrent. Room for more actions as they're added. -->
-      <div id="toolbar" class="toolbar" role="toolbar" aria-label="Torrent actions">
+      <div
+        id="toolbar"
+        class="toolbar"
+        role="toolbar"
+        aria-label="Torrent actions"
+      >
         <!-- Inline SVG icons: text glyphs like ⏸ render as emoji or boxes depending on fonts. -->
         <button id="start-torrents" class="button text icon-button" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Start
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5v14l11-7z" /></svg
+          >Start
         </button>
         <button id="stop-torrents" class="button text icon-button" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>Stop
-        </button>
-        <button id="remove-torrent" class="button text icon-button" disabled title="Downloaded files are kept">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" />
-          </svg>Remove
+            <path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg
+          >Stop
+        </button>
+        <button
+          id="remove-torrent"
+          class="button text icon-button"
+          disabled
+          title="Downloaded files are kept"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z" /></svg
+          >Remove
         </button>
       </div>
       <div class="actions">
         <!-- Icon-only (Material "settings"): the label is the tooltip and aria-label. -->
-        <button id="open-settings" class="button text icon-only" title="Settings" aria-label="Settings">
+        <button
+          id="open-settings"
+          class="button text icon-only"
+          title="Settings"
+          aria-label="Settings"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+            <path
+              d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
+            />
           </svg>
         </button>
       </div>
@@ -56,14 +83,30 @@
             <th scope="col" class="num">Down</th>
             <th scope="col" class="num">Up</th>
             <th scope="col" class="num">Peers</th>
-            <th scope="col" class="num" title="Seeders in the swarm, as the trackers report them">Seeds</th>
-            <th scope="col" class="num" title="Leechers in the swarm, as the trackers report them">Leeches</th>
-            <th scope="col" class="num" title="Uploaded ÷ size, all time">Ratio</th>
+            <th
+              scope="col"
+              class="num"
+              title="Seeders in the swarm, as the trackers report them"
+            >
+              Seeds
+            </th>
+            <th
+              scope="col"
+              class="num"
+              title="Leechers in the swarm, as the trackers report them"
+            >
+              Leeches
+            </th>
+            <th scope="col" class="num" title="Uploaded ÷ size, all time">
+              Ratio
+            </th>
           </tr>
         </thead>
         <tbody id="torrent-rows"></tbody>
       </table>
-      <p id="empty" class="empty">No torrents yet. Add a magnet link or a .torrent file.</p>
+      <p id="empty" class="empty">
+        No torrents yet. Add a magnet link or a .torrent file.
+      </p>
     </main>
 
     <main id="settings-view" class="page" hidden>
@@ -71,55 +114,100 @@
         <button id="close-settings" class="button text">← Back</button>
         <h2>Settings</h2>
       </div>
-      <div class="tabs" role="tablist" aria-label="Settings" aria-orientation="vertical">
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label="Settings"
+        aria-orientation="vertical"
+      >
         <!-- Material "tune", "shield" (the status bar's VPN icon) and "download". -->
-        <button role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">
+        <button
+          role="tab"
+          id="tab-general"
+          aria-controls="panel-general"
+          aria-selected="true"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z" /></svg
+            <path
+              d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"
+            /></svg
           >General
         </button>
-        <button role="tab" id="tab-vpn" aria-controls="panel-vpn" aria-selected="false" tabindex="-1">
+        <button
+          role="tab"
+          id="tab-vpn"
+          aria-controls="panel-vpn"
+          aria-selected="false"
+          tabindex="-1"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" /></svg
+            <path
+              d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"
+            /></svg
           >VPN
         </button>
-        <button role="tab" id="tab-torrents" aria-controls="panel-torrents" aria-selected="false" tabindex="-1">
+        <button
+          role="tab"
+          id="tab-torrents"
+          aria-controls="panel-torrents"
+          aria-selected="false"
+          tabindex="-1"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" /></svg
           >Torrents
         </button>
       </div>
 
-      <section id="panel-general" role="tabpanel" aria-labelledby="tab-general" tabindex="0">
-        <fieldset class="group">
-          <legend>VPN mode</legend>
-          <label class="choice">
-            <input id="vpn-mode" type="checkbox" role="switch" aria-labelledby="vpn-mode-label" aria-describedby="vpn-mode-hint" />
-            <strong class="switch-state" aria-hidden="true"></strong>
-          </label>
-          <label id="vpn-mode-label" class="choice" for="vpn-mode">Only run torrents through the VPN <em>(requires restart)</em></label>
-          <p id="vpn-mode-hint" class="hint">
-            On: Clutch connects the VPN when it starts, and torrents stop if it fails.<br />
-            Off: Clutch doesn't use the VPN, and torrents use your real IP address.
-          </p>
-        </fieldset>
+      <section
+        id="panel-general"
+        role="tabpanel"
+        aria-labelledby="tab-general"
+        tabindex="0"
+      >
         <fieldset class="group">
           <legend>Theme</legend>
-          <label class="choice"><input type="radio" name="theme" value="light" /> Light</label>
-          <label class="choice"><input type="radio" name="theme" value="dark" /> Dark</label>
+          <label class="choice"
+            ><input type="radio" name="theme" value="light" /> Light</label
+          >
+          <label class="choice"
+            ><input type="radio" name="theme" value="dark" /> Dark</label
+          >
         </fieldset>
       </section>
 
-      <section id="panel-torrents" role="tabpanel" aria-labelledby="tab-torrents" tabindex="0" hidden>
+      <section
+        id="panel-torrents"
+        role="tabpanel"
+        aria-labelledby="tab-torrents"
+        tabindex="0"
+        hidden
+      >
         <fieldset class="group">
           <legend>Adding torrents</legend>
           <label for="download-folder">Download folder</label>
           <div class="field-row">
-            <input id="download-folder" readonly aria-describedby="download-folder-hint" />
-            <button id="browse-download-folder" type="button" class="button outlined">Browse…</button>
+            <input
+              id="download-folder"
+              readonly
+              aria-describedby="download-folder-hint"
+            />
+            <button
+              id="browse-download-folder"
+              type="button"
+              class="button outlined"
+            >
+              Browse…
+            </button>
           </div>
-          <p id="download-folder-hint" class="hint">Used for new torrents; torrents already added stay where they are. Changing it reconnects all torrents, which takes a few seconds.</p>
-          <label class="choice"><input id="start-when-added" type="checkbox" checked /> Start torrents when added</label>
+          <p id="download-folder-hint" class="hint">
+            Used for new torrents; torrents already added stay where they are.
+            Changing it reconnects all torrents, which takes a few seconds.
+          </p>
+          <label class="choice"
+            ><input id="start-when-added" type="checkbox" checked /> Start
+            torrents when added</label
+          >
         </fieldset>
 
         <fieldset class="group" aria-describedby="speed-hint">
@@ -127,28 +215,58 @@
           <div class="field-row">
             <div>
               <label for="download-limit">Download (KB/s)</label>
-              <input id="download-limit" type="number" min="64" max="4000000" placeholder="Unlimited" />
+              <input
+                id="download-limit"
+                type="number"
+                min="64"
+                max="4000000"
+                placeholder="Unlimited"
+              />
             </div>
             <div>
               <label for="upload-limit">Upload (KB/s)</label>
-              <input id="upload-limit" type="number" min="64" max="4000000" placeholder="Unlimited" />
+              <input
+                id="upload-limit"
+                type="number"
+                min="64"
+                max="4000000"
+                placeholder="Unlimited"
+              />
             </div>
           </div>
-          <p id="speed-hint" class="hint">Shared by all torrents. Empty means no limit; the minimum is 64.</p>
+          <p id="speed-hint" class="hint">
+            Shared by all torrents. Empty means no limit; the minimum is 64.
+          </p>
         </fieldset>
 
         <fieldset class="group">
           <legend>Connections</legend>
           <label for="max-peers">Maximum peers per torrent</label>
-          <input id="max-peers" type="number" min="1" max="1000" value="128" required />
+          <input
+            id="max-peers"
+            type="number"
+            min="1"
+            max="1000"
+            value="128"
+            required
+          />
           <label class="choice">
-            <input id="use-dht" type="checkbox" checked aria-describedby="dht-hint" />
+            <input
+              id="use-dht"
+              type="checkbox"
+              checked
+              aria-describedby="dht-hint"
+            />
             Find peers with DHT
           </label>
           <p id="dht-hint" class="hint">
-            Finds peers without a tracker. Magnet links that list no trackers need it.
+            Finds peers without a tracker. Magnet links that list no trackers
+            need it.
           </p>
-          <p class="hint">Changing either setting reconnects all torrents, which takes a few seconds.</p>
+          <p class="hint">
+            Changing either setting reconnects all torrents, which takes a few
+            seconds.
+          </p>
         </fieldset>
 
         <fieldset class="group">
@@ -158,44 +276,109 @@
             Stop seeding at a ratio
           </label>
           <label for="max-ratio">Ratio</label>
-          <input id="max-ratio" type="number" min="0.1" max="100" step="0.1" value="2" required disabled aria-describedby="ratio-hint" />
-          <p id="ratio-hint" class="hint">Uploaded ÷ size. At 2, a torrent stops after uploading twice its size. Start it again to keep seeding.</p>
+          <input
+            id="max-ratio"
+            type="number"
+            min="0.1"
+            max="100"
+            step="0.1"
+            value="2"
+            required
+            disabled
+            aria-describedby="ratio-hint"
+          />
+          <p id="ratio-hint" class="hint">
+            Uploaded ÷ size. At 2, a torrent stops after uploading twice its
+            size. Start it again to keep seeding.
+          </p>
         </fieldset>
       </section>
 
-      <section id="panel-vpn" role="tabpanel" aria-labelledby="tab-vpn" tabindex="0" hidden>
+      <section
+        id="panel-vpn"
+        role="tabpanel"
+        aria-labelledby="tab-vpn"
+        tabindex="0"
+        hidden
+      >
+        <fieldset class="group">
+          <legend>VPN mode</legend>
+          <label class="choice">
+            <input
+              id="vpn-mode"
+              type="checkbox"
+              role="switch"
+              aria-labelledby="vpn-mode-label"
+              aria-describedby="vpn-mode-hint"
+            />
+            <strong class="switch-state" aria-hidden="true"></strong>
+          </label>
+          <label id="vpn-mode-label" class="choice" for="vpn-mode"
+            >Only run torrents through the VPN
+            <em>(change requires restart)</em></label
+          >
+          <p id="vpn-mode-hint" class="hint">
+            On: Clutch connects the VPN when it starts, and torrents stop if it
+            fails.<br />
+            Off: Clutch doesn't use the VPN, and torrents use your real IP
+            address.
+          </p>
+        </fieldset>
         <form id="connection-form">
           <fieldset class="group">
             <legend>Profile</legend>
             <label for="profile">WireGuard profile</label>
-            <select id="profile" required aria-describedby="profile-hint"></select>
+            <select
+              id="profile"
+              required
+              aria-describedby="profile-hint"
+            ></select>
             <div class="field-actions">
-              <button id="open-import" type="button" class="button outlined">Import config…</button>
-              <button id="open-delete-profile" type="button" class="button text" disabled>Delete</button>
+              <button id="open-import" type="button" class="button outlined">
+                Import config…
+              </button>
+              <button
+                id="open-delete-profile"
+                type="button"
+                class="button text"
+                disabled
+              >
+                Delete
+              </button>
             </div>
             <p id="profile-hint" class="hint">
-              Imported configs are kept by Clutch, with their private key in the system keyring.
-              Disconnect to switch profiles.
+              Imported configs are kept by Clutch, with their private key in the
+              system keyring. Disconnect to switch profiles.
             </p>
             <p id="vpn-mode-off" class="hint" hidden>
-              VPN mode is off, so you can't connect. Turn it on in the General tab, then restart Clutch.
+              VPN mode is off, so you can't connect. Turn it on above, then
+              restart Clutch.
             </p>
             <p id="connection-error" class="error" role="alert"></p>
             <div class="dialog-actions">
-              <button id="stop" type="button" class="button outlined" disabled>Disconnect</button>
-              <button id="start" type="submit" class="button contained">Connect</button>
+              <button id="stop" type="button" class="button outlined" disabled>
+                Disconnect
+              </button>
+              <button id="start" type="submit" class="button contained">
+                Connect
+              </button>
             </div>
           </fieldset>
 
           <fieldset class="group">
             <legend>Port forwarding</legend>
             <label class="choice">
-              <input id="port-forwarding" type="checkbox" aria-describedby="port-forwarding-hint" />
+              <input
+                id="port-forwarding"
+                type="checkbox"
+                aria-describedby="port-forwarding-hint"
+              />
               Use port forwarding
             </label>
             <p id="port-forwarding-hint" class="hint">
-              Asks the VPN server for a port so other peers can connect to you. Needs a server that
-              supports it (Proton: P2P servers). Disconnect to change it.
+              Asks the VPN server for a port so other peers can connect to you.
+              Needs a server that supports it (Proton: P2P servers). Disconnect
+              to change it.
             </p>
           </fieldset>
         </form>
@@ -204,10 +387,18 @@
         <fieldset class="group">
           <legend>Proxy port</legend>
           <label for="proxy-port">Port on 127.0.0.1</label>
-          <input id="proxy-port" type="number" min="1024" max="65535" required aria-describedby="proxy-port-hint" />
+          <input
+            id="proxy-port"
+            type="number"
+            min="1024"
+            max="65535"
+            required
+            aria-describedby="proxy-port-hint"
+          />
           <p id="proxy-port-hint" class="hint">
-            Connects the torrent engine to the VPN. Clutch keeps this port reserved while it runs, so
-            no other program can take it. A change takes effect after restarting Clutch.
+            Connects the torrent engine to the VPN. Clutch keeps this port
+            reserved while it runs, so no other program can take it. A change
+            takes effect after restarting Clutch.
             <span id="proxy-port-active"></span>
           </p>
           <p id="settings-error" class="error" role="alert"></p>
@@ -220,16 +411,27 @@
         <!-- Material "shield" icon: green while connected, red while not. -->
         <span id="vpn-icon" class="status-icon vpn"
           ><svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" /></svg
-        ></span>VPN: <strong id="vpn-state">Disconnected</strong>
-        <span id="forwarded" class="forwarded" hidden>Port: <code id="public-port">–</code></span>
+            <path
+              d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"
+            /></svg></span
+        >VPN: <strong id="vpn-state">Disconnected</strong>
+        <span id="forwarded" class="forwarded" hidden
+          >Port: <code id="public-port">–</code></span
+        >
       </span>
       <span>
         <!-- Like qBittorrent's globe: green once peers connect in, amber while firewalled, red when
              the network can't be reached. The reason is in the tooltip. (Material "language" icon.) -->
-        <span id="connection" class="status-icon connection" role="img" aria-label="Connection: checking">
+        <span
+          id="connection"
+          class="status-icon connection"
+          role="img"
+          aria-label="Connection: checking"
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z" />
+            <path
+              d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"
+            />
           </svg>
         </span>
         DHT: <span id="dht-nodes">0</span>
@@ -239,7 +441,9 @@
       <span title="Connected peers"
         ><span class="status-icon peers" role="img" aria-label="Connected peers"
           ><svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" /></svg></span
+            <path
+              d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"
+            /></svg></span
         ><span id="total-peers">0</span></span
       >
       <span>↓ <span id="total-down">0 B/s</span></span>
@@ -252,7 +456,11 @@
       <form id="add-form" method="dialog">
         <h2 id="add-title">Add torrent</h2>
         <label for="magnet">Magnet link</label>
-        <input id="magnet" placeholder="magnet:?xt=urn:btih:…" autocomplete="off" />
+        <input
+          id="magnet"
+          placeholder="magnet:?xt=urn:btih:…"
+          autocomplete="off"
+        />
         <p class="or">or</p>
         <label for="torrent-file">Torrent file</label>
         <input id="torrent-file" type="file" accept=".torrent" />
@@ -280,18 +488,22 @@
       </form>
     </dialog>
 
-    <dialog id="keyring-dialog" aria-labelledby="keyring-title" aria-describedby="keyring-text">
+    <dialog
+      id="keyring-dialog"
+      aria-labelledby="keyring-title"
+      aria-describedby="keyring-text"
+    >
       <form id="keyring-form" method="dialog">
         <h2 id="keyring-title">No keyring available</h2>
         <div id="keyring-text">
           <p>
-            Clutch couldn't reach the system keyring (such as KWallet or GNOME Keyring), so it can't
-            store this profile's private key there.
+            Clutch couldn't reach the system keyring (such as KWallet or GNOME
+            Keyring), so it can't store this profile's private key there.
           </p>
           <p class="hint" id="keyring-reason"></p>
           <p>
-            You can save the key in a file in Clutch's settings folder instead. Only your user can
-            read it, but it isn't encrypted.
+            You can save the key in a file in Clutch's settings folder instead.
+            Only your user can read it, but it isn't encrypted.
           </p>
         </div>
         <div class="dialog-actions">
@@ -301,12 +513,17 @@
       </form>
     </dialog>
 
-    <dialog id="vpn-mode-dialog" aria-labelledby="vpn-mode-title" aria-describedby="vpn-mode-text">
+    <dialog
+      id="vpn-mode-dialog"
+      aria-labelledby="vpn-mode-title"
+      aria-describedby="vpn-mode-text"
+    >
       <form id="vpn-mode-form" method="dialog">
         <h2 id="vpn-mode-title">Turn off VPN mode?</h2>
         <p id="vpn-mode-text">
-          From the next start, all torrents, including the ones already in your list, connect
-          directly. Peers and trackers will see your real IP address.
+          From the next start, all torrents, including the ones already in your
+          list, connect directly. Peers and trackers will see your real IP
+          address.
         </p>
         <div class="dialog-actions">
           <button type="button" class="button text" data-close>Cancel</button>
@@ -326,6 +543,5 @@
         </div>
       </form>
     </dialog>
-
   </body>
 </html>

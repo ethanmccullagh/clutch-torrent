@@ -61,7 +61,15 @@ pub async fn serve(
     let inbound: InboundPort = inbound_port.map(|port| (port, Arc::new(Semaphore::new(1))));
 
     loop {
-        let (stream, _) = listener.accept().await?;
+        // Accept errors (e.g. too many open files) pass; ending here would stop the whole bridge.
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                eprintln!("SOCKS5 accept failed: {e}");
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                continue;
+            }
+        };
         let proxy_tx = proxy_tx.clone();
         let inbound = inbound.clone();
         tokio::spawn(async move {

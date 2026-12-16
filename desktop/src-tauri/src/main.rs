@@ -740,7 +740,7 @@ async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, Strin
     if Settings::load(&state.settings_path).is_ok_and(|s| s.profiles.is_empty()) {
         return Err(
             "Torrents need a VPN: import a WireGuard config in the VPN tab in Settings. To use Clutch \
-             without one, turn off VPN mode in the General tab."
+             without one, turn off VPN mode in the VPN tab."
                 .into(),
         );
     }
@@ -828,6 +828,11 @@ fn main() {
                 .unwrap_or_else(|_| "warn,librqbit=info,librqbit_tracker_comms=debug".into()),
         )
         .init();
+    // macOS starts apps with 256 open files; peers, their SOCKS5 connections (two sockets each,
+    // both in this process) and torrent files use that up at once, and the bridge's accept fails.
+    if let Err(e) = librqbit::try_increase_nofile_limit() {
+        eprintln!("can't raise the open file limit: {e:#}");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -871,7 +876,7 @@ fn main() {
                     .inspect_err(|e| eprintln!("proxy port unavailable, so no VPN: {e:#}"))
                     .map_err(|e| format!("{e:#}"))
             } else {
-                Err("VPN mode is off: turn it on in the General tab, then restart Clutch".into())
+                Err("VPN mode is off: turn it on in the VPN tab, then restart Clutch".into())
             };
             let mut slot = BridgeSlot {
                 vpn_error: old_config_error,

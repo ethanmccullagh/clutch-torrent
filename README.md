@@ -45,7 +45,7 @@ system-wide VPN to switch on, no admin rights, nothing to install besides the ap
 3. Open **Settings → VPN**, click **Import config…**, choose your WireGuard `.conf` file, then
    click **Connect**. Clutch keeps a copy as a profile (the private key goes in your system
    keyring), so you can switch between several configs and delete the original file. Leave **Port forwarding** on if you use a Proton P2P server.
-   No VPN? Turn off **VPN mode** in **Settings → General** and restart Clutch. Torrents then use
+   No VPN? Turn off **VPN mode** in **Settings → VPN** and restart Clutch. Torrents then use
    your real IP address, like in any other torrent client.
 4. Add a torrent with a magnet link or a `.torrent` file.
 

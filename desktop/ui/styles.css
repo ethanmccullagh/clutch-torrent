@@ -576,6 +576,7 @@ legend {
 }
 /* Settings groups: a line between them, and a heading above each. */
 .group + .group,
+.group + form,
 form + .group {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
