@@ -9,11 +9,8 @@
 Clutch connects to your WireGuard VPN by itself and sends all of its torrent traffic through
 it. No system-level VPN or copying port numbers needed.
 
-## Why Clutch
-
 - **Nothing leaks.** Always on VPN that captures all traffic without the need for another app or interface binding.
-- **Split Tunneling.** Clutch creates it's own connection that doesn't touch anything else on your machine.
-- **Automatic Port Forwarding.** Forwarded port is fetched and used automatically if available.
+- **Isolated Tunnel and Automatic Port Forwarding.** Clutch creates it's own connection that doesn't touch anything else on your machine. Forwarded port is fetched and used automatically if available.
 
 ## What you need
 
