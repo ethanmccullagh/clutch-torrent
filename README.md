@@ -64,14 +64,14 @@ Make a new config for Clutch rather than reusing one from another device (see
 | Provider | Where to get it | Port forwarding in Clutch |
 |---|---|---|
 | **Proton VPN** | [Account → Downloads → WireGuard configuration](https://account.protonvpn.com/downloads): pick a P2P server and turn on **NAT-PMP (Port Forwarding)** | Yes |
+| **NordVPN** | [Nord Account](https://my.nordaccount.com/) → NordVPN → Set up NordVPN manually → Server recommendation: pick a server, choose WireGuard, click **Download config** ([how to](https://nordvpn.com/blog/nordvpn-config-files/)) | No |
+| **ExpressVPN** | Not available: its manual setup offers only OpenVPN files, not WireGuard ([manual configuration](https://www.expressvpn.com/support/manage-account/find-manual-configuration-credentials/)), so it can't be used with Clutch | — |
+| **Private Internet Access** | Not available: PIA doesn't let you generate or download WireGuard config files, so it can't be used with Clutch | — |
 | **Mullvad** | [WireGuard configuration generator](https://mullvad.net/en/account/wireguard-config) | No |
 | **AirVPN** | [Config Generator](https://airvpn.org/generator/): choose WireGuard | No |
 | **IVPN** | WireGuard config generator in the Client Area ([how to](https://www.ivpn.net/knowledgebase/general/do-you-offer-openvpn-wireguard-config-files)) | No |
 | **Surfshark** | VPN → Manual setup → Desktop or mobile → WireGuard ([how to](https://support.surfshark.com/hc/en-us/articles/19262406140306)): generate a key pair *before* downloading the config | No |
 | **Windscribe** (paid plans) | [Config Generator → WireGuard](https://windscribe.com/getconfig/wireguard) ([how to](https://windscribe.com/support/article/103/where-do-i-access-my-wireguard-configs)) | No |
-
-NordVPN, Private Internet Access and ExpressVPN don't offer WireGuard config downloads, so
-they can't be used with Clutch.
 
 ## Good to know
 
