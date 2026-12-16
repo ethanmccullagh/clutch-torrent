@@ -7,7 +7,7 @@
 <p align="center">A torrent client based on rqbit with its own built-in VPN connection.</p>
 
 - **No IP Leaks:** Always on VPN that captures all traffic without needing another app or an interface binding.
-- **Isolated Tunnel:** Isolated tunnel that doesn't touch anything else on your machine.
+- **Split Tunnel:** Isolated VPN tunnel that doesn't touch anything else on your machine.
 - **Automatic Port Forwarding:** Forwarded port is fetched and used automatically if available.
 
 ## What you need
