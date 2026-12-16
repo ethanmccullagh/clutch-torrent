@@ -45,7 +45,7 @@
    click **Connect**.
 - Clutch keeps a copy as a profile (the private key goes in your system
    keyring), so you can switch between several configs and delete the original file.
-- Leave **Port forwarding** on if you use a Proton P2P server.
+- Leave **Port forwarding** on if your provider supports it.
 - No VPN? Turn off **VPN mode** in **Settings → VPN** and restart Clutch. Torrents then use
    your real IP address, like in any other torrent client.
 
