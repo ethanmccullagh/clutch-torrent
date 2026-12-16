@@ -13,9 +13,8 @@
 ## What you need
 
 - **A WireGuard configuration file** (`.conf`) from your VPN provider.
-- **For port forwarding (optional)** When you create the WireGuard
-  configuration turn on **NAT-PMP (Port Forwarding)** if the option is available. Without port
-  forwarding you can't receive incoming connections which impacts seeding.
+- **For port forwarding (optional)** When creating the WireGuard
+  configuration file turn on **NAT-PMP (Port Forwarding)**. <-- This impacts uploading/seeding and requires your VPN provider to support portforwarding.
 
 ## Quickstart
 
