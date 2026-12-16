@@ -23,9 +23,9 @@
 
    | System | File | |
    |---|---|---|
-   | **Windows** (64-bit) | `Clutch_*_x64-setup.exe` (or `Clutch_*_x64_en-US.msi`) | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
-   | **macOS** (Apple Silicon and Intel) | `Clutch_*_universal.dmg` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
-   | **Linux** (64-bit) | `Clutch_*_amd64.AppImage` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
+   | **Windows** (64-bit) | `Clutch_x64-setup.exe` (or `Clutch_x64_en-US.msi`) | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
+   | **macOS** (Apple Silicon and Intel) | `Clutch_universal.dmg` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
+   | **Linux** (64-bit) | `Clutch_amd64.AppImage` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
 
 2. **Install and open it.** Clutch isn't code-signed yet, so the first launch shows a warning:
    - **Windows:** run the installer. If SmartScreen says "Windows protected your PC", click
