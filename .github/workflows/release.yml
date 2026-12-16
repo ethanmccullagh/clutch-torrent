@@ -23,7 +23,12 @@ jobs:
           - name: linux
             runner: ubuntu-22.04
             args: --bundles appimage
-            output: target/release/bundle/appimage/*.AppImage
+            # The .zsync, made because UPDATE_INFORMATION is set, lets AppImage updaters (Gear Lever,
+            # AppImageUpdate) check the latest release. appimagetool writes it into the build's
+            # working directory, not beside the AppImage.
+            output: |
+              target/release/bundle/appimage/*.AppImage
+              desktop/src-tauri/*.AppImage.zsync
           # Both installers: some antivirus is said to trust an MSI more; neither avoids SmartScreen.
           # The MSI installs for all users (asks for admin), the NSIS .exe for the current user.
           - name: windows
@@ -74,7 +79,11 @@ jobs:
       # tauri.conf.json's version.
       - name: Build
         working-directory: desktop/src-tauri
+        # On Linux, linuxdeploy embeds this in the AppImage and writes the .zsync it points to.
         run: |
+          if [[ "${{ matrix.name }}" == linux ]]; then
+            export UPDATE_INFORMATION="gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|Clutch_*_amd64.AppImage.zsync"
+          fi
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             cargo tauri build ${{ matrix.args }} --config "{\"version\": \"${GITHUB_REF_NAME#v}\"}"
           else
