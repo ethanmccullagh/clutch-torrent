@@ -18,8 +18,8 @@
 
 ## Quickstart
 
-1. **Download Clutch** for your system from the
-   [latest release](https://github.com/ethanmccullagh/clutch-torrent/releases/latest):
+1. **Download Clutch** from the
+   [releases page](https://github.com/ethanmccullagh/clutch-torrent/releases/latest):
 
    | System | File | |
    |---|---|---|
