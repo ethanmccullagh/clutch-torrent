@@ -7,30 +7,20 @@
 <p align="center">A torrent client with its own built-in VPN connection.</p>
 
 Clutch connects to your WireGuard VPN by itself and sends all of its torrent traffic through
-it, and only its torrent traffic. The rest of your computer stays on your normal connection: no
-system-wide VPN to switch on, no admin rights, nothing to install besides the app.
+it. No system-level VPN or copying port numbers needed.
 
 ## Why Clutch
 
-- **Nothing leaks.** Peers, trackers, the DHT and even DNS lookups all go through the VPN. If
-  the VPN is disconnected, Clutch doesn't fall back to your real connection: torrents stop
-  until it's back.
-- **Only torrents use the VPN.** Browsing, games and video calls keep your normal speed and
-  location.
-- **Port forwarding, automatically.** With Proton VPN, Clutch asks the server for a forwarded
-  port and uses it, so other peers can connect to you. That means faster downloads and better
-  seeding, with no scripts or manual port setup.
-- **Picks up where you left off.** Your torrents and progress are kept between restarts, and
-  Clutch reconnects to the VPN when it starts.
-- **Light and dark themes.**
+- **Nothing leaks.** Always on VPN that captures all traffic without the need for another app or interface binding.
+- **Split Tunneling.** Clutch creates it's own connection that doesn't touch anything else on your machine.
+- **Automatic Port Forwarding.** Forwarded port is fetched and used automatically if available.
 
 ## What you need
 
 - **A WireGuard configuration file** (`.conf`) from your VPN provider.
-- **For port forwarding: Proton VPN**, using a P2P server. When you create the WireGuard
-  configuration in your Proton account, turn on **NAT-PMP (Port Forwarding)**. Without port
-  forwarding, Clutch still works with any WireGuard VPN; you just can't receive incoming
-  connections.
+- **For port forwarding (optional)** When you create the WireGuard
+  configuration turn on **NAT-PMP (Port Forwarding)** if the option is available. Without port
+  forwarding you can't receive incoming connections which impacts seeding.
 
 ## Quickstart
 
