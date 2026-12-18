@@ -461,12 +461,16 @@ let addingTorrent = null; // { name, args }: chosen in the Add dialog, waiting f
 // Opens the category dialog for the torrent just chosen in the Add dialog.
 function chooseCategoryFor(torrent) {
   addingTorrent = torrent;
+  suggestedSubcategory = plainTitle(torrent.name);
+  subcategoryEdited = false;
   $("category-form").reset();
   $("category-error").textContent = "";
   $("category-torrent").textContent = torrent.name;
   $("subcategory-options").replaceChildren();
   addFolder = addSettings.downloadFolder ?? addSettings.defaultDownloadFolder;
-  setCategoryOptions(addSettings.categories, addSettings.defaultCategory ?? "");
+  categoryChosen = false;
+  const picked = categoryFor(mediaKind(torrent.name, null));
+  setCategoryOptions(addSettings.categories, picked ?? addSettings.defaultCategory ?? "");
   $("category-dialog").showModal();
   showPreview(torrent);
 }
@@ -486,7 +490,14 @@ async function showPreview(torrent) {
   }
   if (addingTorrent !== torrent) return; // closed, or another torrent, meanwhile
   const { name, files } = preview;
-  if (name) $("category-torrent").textContent = name;
+  if (name) {
+    $("category-torrent").textContent = name;
+    suggestedSubcategory = plainTitle(name); // the real name, if the magnet link had none
+    suggestSubcategory();
+  }
+  // The files can tell a show from a movie where the name couldn't.
+  const picked = categoryFor(mediaKind(name || torrent.name, files));
+  if (picked && !categoryChosen && picked !== chosenCategory) chooseCategory(picked);
   const size = files.reduce((sum, f) => sum + f.size, 0);
   $("preview-summary").textContent = `${files.length} ${files.length === 1 ? "file" : "files"}, ${formatBytes(size)}`;
   $("preview-files").replaceChildren(fileTree(files));
@@ -553,6 +564,7 @@ function setCategoryOptions(names, chosen) {
       li.setAttribute("role", "option");
       li.addEventListener("mousedown", (event) => event.preventDefault()); // focus stays put
       li.addEventListener("click", () => {
+        categoryChosen = true;
         chooseCategory(value);
         closeCategoryList();
       });
@@ -573,13 +585,74 @@ async function chooseCategory(category) {
   }
   $("add-subcategory").disabled = !category;
   if (!category) $("add-subcategory").value = "";
-  showAddFolder();
+  suggestSubcategory();
   if (!changed) return;
   $("subcategory-options").replaceChildren();
   if (!category) return;
   const names = await invoke("subcategories", { category }).catch(() => []);
   if (chosenCategory !== category) return; // changed meanwhile
   $("subcategory-options").replaceChildren(...names.map((name) => new Option(name)));
+  suggestSubcategory(); // an existing folder's spelling
+}
+
+// The subcategory box starts filled with the torrent's plain title, until the user types in it.
+let suggestedSubcategory = "";
+let subcategoryEdited = false;
+function suggestSubcategory() {
+  if (chosenCategory && !subcategoryEdited) {
+    // An existing folder by that name (in any case) keeps its spelling: one folder, not two.
+    const lower = suggestedSubcategory.toLowerCase();
+    const existing = [...$("subcategory-options").options].find((o) => o.value.toLowerCase() === lower);
+    $("add-subcategory").value = existing?.value ?? suggestedSubcategory;
+  }
+  showAddFolder();
+}
+
+// Show or movie, from the torrent's name and, once known, its files (paths); null if it can't
+// tell. Release names follow conventions: S01E02 or "Season 1" for shows, a year for movies.
+const EPISODE = /\b(S\d{1,2}E\d{1,3}|\d{1,2}x\d{2}|E\d{2,3})\b/i;
+function mediaKind(name, files) {
+  const words = name.replace(/[._]+/g, " ");
+  if (/\b(S\d{1,2}(E\d{1,3})?|Season \d+|\d{1,2}x\d{2}|Complete Series)\b/i.test(words)) return "show";
+  const episodes = (files ?? []).filter((f) => VIDEO.test(f.name) && EPISODE.test(f.name.replace(/[._]+/g, " ")));
+  if (episodes.length >= 2) return "show";
+  if (/\b(19|20)\d{2}\b|\b(480|576|720|1080|2160)[pi]\b/i.test(words)) return "movie";
+  return null;
+}
+
+// The category for a show or movie, by its name; null if none fits.
+const KIND_CATEGORY = { show: /\b(tv|shows?|series)\b/i, movie: /\b(movies?|films?|cinema)\b/i };
+function categoryFor(kind) {
+  return (kind && addSettings?.categories.find((c) => KIND_CATEGORY[kind].test(c))) ?? null;
+}
+let categoryChosen = false; // by the user, in this dialog: the files don't change it then
+
+// "Clayface (2026) [1080p]" → "Clayface", "Game.of.Thrones.S01E01.720p.WEB" → "Game of Thrones":
+// the title before the release details. "" if nothing usable is left.
+function plainTitle(name) {
+  let title = name.replace(/^\s*\[[^\]]*\]\s*/, ""); // a leading [Group]
+  if (!/\s/.test(title)) title = title.replace(/[._]+/g, " "); // dots or underscores as spaces
+  title = title.replace(/_+/g, " ");
+  const details = [
+    /[[({]/, // anything bracketed
+    /\b(S\d{1,2}(E\d{1,3})?|Season \d+|\d{1,2}x\d{2})\b/i, // S01E02, Season 1, 1x02
+    /\b((480|576|720|1080|2160)[pi]|4k|uhd)\b/i,
+    /\b(blu-?ray|bdrip|brrip|web-?dl|web-?rip|web|hdtv|dvd(rip|scr)?|hdrip|cam|x26[45]|h ?26[45]|hevc|avc|xvid|divx|aac|ac3|dts|remux|complete|extended|unrated|proper|repack|limited|multi|internal)\b/i,
+  ];
+  let end = title.length;
+  for (const re of details) {
+    const at = re.exec(title)?.index;
+    if (at > 0) end = Math.min(end, at); // never the whole name
+  }
+  // A year: the last one before the details, so "Blade Runner 2049 2017" keeps 2049.
+  const years = [...title.slice(0, end).matchAll(/\b(19|20)\d{2}\b/g)].filter((m) => m.index > 0);
+  if (years.length) end = years.at(-1).index;
+  title = title
+    .slice(0, end)
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.\-–]+|[\s.,\-–([{]+$/g, "");
+  return folderNameProblem(title) ? "" : title;
 }
 
 function highlightOption(i) {
@@ -632,6 +705,7 @@ categoryButton.addEventListener("keydown", (event) => {
     highlightOption(move);
   } else if (key === "Enter" || key === " ") {
     event.preventDefault();
+    categoryChosen = true;
     chooseCategory(categoryOptions[activeOption]);
     closeCategoryList();
   } else if (key === "Escape") {
@@ -642,7 +716,10 @@ categoryButton.addEventListener("keydown", (event) => {
     closeCategoryList();
   }
 });
-$("add-subcategory").addEventListener("input", showAddFolder);
+$("add-subcategory").addEventListener("input", () => {
+  subcategoryEdited = true;
+  showAddFolder();
+});
 
 // ---- Settings page: replaces the torrent list; every change applies right away ----
 let savedProxyPort;

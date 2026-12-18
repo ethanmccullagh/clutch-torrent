@@ -105,12 +105,20 @@ Priorities are a first guess, for you to reorder.
 ### F15: Categories
 
 - **The user sees:**
-  - **Adding**: with categories, the Add dialog's button is Next, and a second dialog (also
-    "Add torrent", with the torrent's name, its file count, size and files from
-    `preview_torrent` (a list-only add; a magnet link's come from peers, given up after 60 s,
-    and Add doesn't wait), and Back) follows with a custom drop-down (not a native `<select>`,
-    whose macOS menu doesn't match the app), a subcategory box and the folder; Cancel there
-    drops the torrent. With none, Add adds straight away.
+  - **Adding**: with categories, the Add dialog's button is Next, and a second dialog follows
+    (also "Add torrent"): the torrent's name; its file count, size and a small file tree from
+    `preview_torrent` (a list-only add; a magnet link's come from peers, given up after 60 s;
+    Add doesn't wait); under "Saving to…" a custom drop-down (not a native `<select>`, whose
+    macOS menu doesn't match the app), a subcategory box and the folder; Back, Cancel (drops the
+    torrent) and Add. With no categories, Add adds straight away.
+  - **Subcategory autofill**: the box starts filled with the torrent's plain title (`plainTitle`
+    in main.js: "Clayface (2026) [1080p]" → "Clayface"; an existing folder's spelling if one
+    matches in any case) until the user types in it.
+  - **Auto-picked category** (from the name and files only; no online lookup, which would tell a
+    metadata site what's being downloaded): a show (S01E02, S01, 1x02, "Season 1", or several
+    episode files) picks the category named like TV/Show/Series, a movie (a year or resolution,
+    and not a show) the one named like Movie/Film. No match, or neither: the default category.
+    Re-checked when the file list arrives, unless the user has chosen a category.
   - **Settings → Categories** (its own tab): a tree of the categories (e.g. Movies, TV Shows),
     each folding out to its subcategories (the folders in it on disk, read when opened), with
     Add and Remove for categories, and a star to make one the default (settings.json
