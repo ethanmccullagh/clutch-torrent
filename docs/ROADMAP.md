@@ -65,9 +65,10 @@ Priorities are a first guess, for you to reorder.
 
 ### F14: Details sidebar for the selected torrent
 
-- **The user sees:** selecting a torrent opens a panel on the right of the list (the list
-  narrows); closing it (× button or Escape) or removing the torrent hides it. Read only,
-  refreshed every second while open. One tab per section (arrow keys move between them; the
+- **The user sees:** a panel on the right of the list (the list narrows) with the selected
+  torrent's details, or "Select a torrent" when none is. A toggle in the app bar, beside
+  Settings, shows or hides it (remembered between runs, shown at first). Read only,
+  refreshed every second while shown. One tab per section (arrow keys move between them; the
   chosen tab stays chosen when another torrent is selected; Trackers and Files show counts):
   - **General:** name, status (with the full error text if in error), save folder, info hash
     (with a Copy button), size, number of files.
@@ -86,18 +87,19 @@ Priorities are a first guess, for you to reorder.
     `with_metadata` (file names and sizes). `list_torrents` stays as it is. (Built: `Status`
     also gained `incomingConnections`, which the panel reads, instead of a second bridge lock.)
   - `desktop/ui/index.html`, `main.js`, `styles.css`: an `<aside>` beside the table in
-    `torrents-view`; filled by a `renderDetails` polled with `every(1000, …)` only while open;
-    `selectedId` opens it, and the existing removal path closes it. CSS variables only, no
-    inline styles (CSP). Keyboard: Escape closes, focus returns to the selected row.
+    `torrents-view`; filled by a `renderDetails` polled with `every(1000, …)` only while shown;
+    `selectedId` picks the torrent. CSS variables only, no inline styles (CSP). The toggle is
+    an `aria-pressed` button, so it works from the keyboard.
 - **Stays the same:** VPN mode, the kill switch and routes (read only; no new network
   traffic). Toolbar actions, row selection and column resizing. No new dependencies.
 - **Tests:** a Rust test for `torrent_details` on a torrent added to a session behind the
   refuser (like `settings_apply_to_the_engine`, no tunnel): fields filled, files listed, unknown
-  id is an error. The panel itself is checked by hand (added to Manual checks): open, close,
-  Escape, remove while open, light and dark themes, narrow window.
+  id is an error. The panel itself is checked by hand (added to Manual checks): the toggle,
+  remove while shown, light and dark themes, narrow window.
 - **Open questions:**
   - Panel width: fixed (about 360 px), or resizable like the columns? Plan: fixed.
-  - Should the panel stay open (empty) when the selection is cleared, or close? Plan: close.
+  - Should the panel stay open (empty) when the selection is cleared, or close? Decided
+    2026-12-18: the app bar toggle decides; with nothing selected it says to select a torrent.
 
 Copy this template when a feature moves to Planned:
 
@@ -121,7 +123,7 @@ Things no test covers, to try in the running app. Carried over from the 2026-12-
 - [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
 - [ ] B6: Start a torrent in the error state.
-- [ ] F14: select a torrent: the details open beside the list and refresh every second. Close with × and with Escape (focus goes back to the row); switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a narrow window (the list scrolls sideways, the panel stays 360 px); Copy puts the info hash on the clipboard.
+- [ ] F14: select a torrent: its details show beside the list and refresh every second; with none selected the panel says to select one. The app bar's toggle hides and shows the panel (looks pressed while shown) and is remembered after a restart; switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a narrow window (the list scrolls sideways, the panel stays 360 px); Copy puts the info hash on the clipboard.
 
 ## Closed
 

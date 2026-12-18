@@ -59,7 +59,6 @@ function renderTorrents() {
       // Clicking again unselects.
       const choose = () => {
         selectedId = t.id === selectedId ? null : t.id;
-        detailsOpen = selectedId != null; // selecting opens the details
         renderTorrents();
         refreshDetails();
       };
@@ -116,8 +115,6 @@ function renderTorrents() {
   }
   if (focusKey) rows.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
   updateToolbar();
-  if (selectedId == null) detailsOpen = false; // unselected or removed
-  $("details").hidden = !detailsOpen;
   $("empty").hidden = torrents.length + pending.length > 0;
   $("empty").textContent = engineError ?? EMPTY_TEXT;
   $("total-peers").textContent = torrents.reduce((sum, t) => sum + t.peers, 0);
@@ -198,8 +195,14 @@ const selectedTorrent = () => torrents.find((t) => t.id === selectedId);
 
 function updateToolbar() {
   const status = selectedTorrent()?.status;
-  $("start-torrents").disabled = !STARTABLE.includes(status);
-  $("stop-torrents").disabled = !STOPPABLE.includes(status);
+  // One button: Stop while the torrent runs, otherwise Start (disabled if it can't).
+  const stoppable = STOPPABLE.includes(status);
+  const startStop = $("start-stop");
+  startStop.disabled = !stoppable && !STARTABLE.includes(status);
+  startStop.title = stoppable ? "Stop" : "Start";
+  startStop.setAttribute("aria-label", startStop.title);
+  $("icon-start").toggleAttribute("hidden", stoppable); // SVG elements have no .hidden
+  $("icon-stop").toggleAttribute("hidden", !stoppable);
   $("remove-torrent").disabled = !status;
 }
 
@@ -212,8 +215,9 @@ async function setPaused(paused) {
   }
   refreshTorrents();
 }
-$("start-torrents").addEventListener("click", () => setPaused(false));
-$("stop-torrents").addEventListener("click", () => setPaused(true));
+$("start-stop").addEventListener("click", () =>
+  setPaused(STOPPABLE.includes(selectedTorrent()?.status)),
+);
 $("remove-torrent").addEventListener("click", async () => {
   const torrent = selectedTorrent();
   if (!torrent) return;
@@ -225,8 +229,9 @@ $("remove-torrent").addEventListener("click", async () => {
   refreshTorrents();
 });
 
-// ---- Details sidebar (F14): the selected torrent, read only, refreshed while open ----
-let detailsOpen = false;
+// ---- Details sidebar (F14): the selected torrent, read only, refreshed while shown ----
+// The app bar's toggle; remembered between runs, on at first.
+let detailsShown = localStorage.getItem("detailsShown") !== "false";
 // From the last bridge_status: incoming connections through the forwarded port, or null.
 let incomingConnections = null;
 
@@ -361,33 +366,38 @@ function renderDetails(d) {
   $("details").scrollTop = scroll;
 }
 
+// Instead of the tabs: why there's nothing to show.
+function showDetailsMessage(title, message) {
+  $("details-name").textContent = title;
+  $("details-message").textContent = message;
+  $("details-message").hidden = false;
+  $("details-body").hidden = true;
+}
+
 async function refreshDetails() {
-  if (!detailsOpen) return;
+  if (!detailsShown) return;
   const id = selectedId;
+  if (id == null) {
+    showDetailsMessage("Details", "Select a torrent to see its details.");
+    return;
+  }
   try {
     const details = await invoke("torrent_details", { id });
-    if (detailsOpen && id === selectedId) renderDetails(details); // not a stale answer
+    if (detailsShown && id === selectedId) renderDetails(details); // not a stale answer
   } catch (error) {
-    if (!detailsOpen || id !== selectedId) return;
-    $("details-message").textContent = String(error);
-    $("details-message").hidden = false;
-    $("details-body").hidden = true;
+    if (detailsShown && id === selectedId) showDetailsMessage("Details", String(error));
   }
 }
 
-function closeDetails() {
-  detailsOpen = false;
-  $("details").hidden = true;
-  $(`torrent-rows`).querySelector(`[data-focus-key="row-${selectedId}"]`)?.focus();
+function showDetails(shown) {
+  detailsShown = shown;
+  localStorage.setItem("detailsShown", shown);
+  $("details").hidden = !shown;
+  $("toggle-details").setAttribute("aria-pressed", shown);
+  refreshDetails();
 }
-$("close-details").addEventListener("click", closeDetails);
-document.addEventListener("keydown", (event) => {
-  // Not while a dialog (which closes itself) or the settings page is open.
-  if (event.key !== "Escape" || !detailsOpen || document.querySelector("dialog[open]")) return;
-  if ($("torrents-view").hidden) return;
-  event.preventDefault();
-  closeDetails();
-});
+$("toggle-details").addEventListener("click", () => showDetails(!detailsShown));
+showDetails(detailsShown);
 
 // ---- Snackbar: messages that outlive a dialog, e.g. an add that failed later ----
 let snackbarTimer;
@@ -773,7 +783,7 @@ function every(ms, task) {
 }
 
 refreshTorrents().then(() => every(1000, refreshTorrents));
-every(1000, refreshDetails); // does nothing while the details are closed
+every(1000, refreshDetails); // does nothing while the details are hidden
 // Port forwarding finishes, retries and changes in the background.
 every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.

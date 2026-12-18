@@ -27,8 +27,6 @@
   /* Light theme: the app bar is primary-coloured, with white buttons on it. */
   --bar: var(--primary);
   --on-bar: var(--on-primary);
-  --bar-button: #ffffff;
-  --on-bar-button: var(--primary);
   --bar-outline: rgb(255 255 255 / 0.7);
 }
 /* Dark is the default: plain :root here, so it also applies before theme.js runs. */
@@ -58,8 +56,6 @@
   /* Dark theme: Material uses a surface-container app bar instead of a bright one. */
   --bar: #22252d;
   --on-bar: var(--on-surface);
-  --bar-button: var(--primary);
-  --on-bar-button: var(--on-primary);
   --bar-outline: #5a5f6e;
 }
 
@@ -73,6 +69,10 @@
 html,
 body {
   height: 100%;
+  /* The window never scrolls or bounces: only the torrent list, the details sidebar and the
+     settings page do, inside it. */
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 body {
   margin: 0;
@@ -98,12 +98,12 @@ body {
   gap: 0.5rem;
   margin-left: auto; /* pushed to the right end of the bar */
 }
-.app-bar .button.contained {
-  background: var(--bar-button);
-  color: var(--on-bar-button);
-}
 .app-bar .button.text {
   color: var(--on-bar);
+}
+/* A toggle that's on (the details sidebar shown): a blue icon, nothing around it. */
+.app-bar .button[aria-pressed="true"] {
+  color: var(--primary);
 }
 .app-bar .button.outlined {
   color: var(--on-bar);
@@ -155,9 +155,6 @@ select:focus-visible {
   align-items: center;
   gap: 0.25rem;
 }
-.toolbar .button {
-  color: var(--on-bar);
-}
 .button.icon-only {
   display: inline-flex;
   align-items: center;
@@ -173,31 +170,14 @@ select:focus-visible {
   height: 24px;
   fill: currentColor;
 }
-.button.add {
-  padding: 0.45rem 0.75rem 0.45rem 0.5rem; /* toolbar-like, a little room for the fill */
-}
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.icon-button svg {
-  flex-shrink: 0;
-  width: 18px; /* whole pixels (Material's 18px size): fractional sizes blur */
-  height: 18px;
-  fill: currentColor;
-}
 
 /* ---- Torrent table ---- */
 main {
   flex: 1;
+  min-height: 0; /* a flex item would otherwise grow to its content and push the page */
   overflow: auto;
   scrollbar-color: var(--on-surface-muted) var(--surface);
-  /* A panel inset from the app bar and window edges: the strip of page background around it
-     separates it from the bar (no shadow needed). overflow clips the corners. */
-  margin: 0.5rem;
-  border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface); /* fills the window between the app bar and the status bar */
 }
 table {
   width: 100%;
@@ -401,9 +381,6 @@ tbody tr:focus-visible {
   font-weight: 500;
   overflow-wrap: anywhere; /* long names without spaces */
 }
-.details-header .button {
-  color: var(--on-surface-muted);
-}
 .details-message {
   color: var(--on-surface-muted);
 }
@@ -412,12 +389,18 @@ tbody tr:focus-visible {
   margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
   padding: 0 0.5rem;
   border-bottom: 1px solid var(--divider);
-  overflow-x: auto; /* five tabs in 360 px; scrolls if a font makes them wider */
+  /* Five tabs in 360 px. If they don't fit (big counts, a wide font) the strip still scrolls
+     (trackpad, or the arrow keys), but without a scrollbar taking up room under the tabs. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.details-tabs::-webkit-scrollbar {
+  display: none;
 }
 /* Underlined tabs, unlike the settings page's tinted ones. */
 .details-tabs [role="tab"] {
   flex-shrink: 0;
-  padding: 0.5rem 0.6rem;
+  padding: 0.5rem 0.45rem;
   font-size: 0.85rem;
   border-radius: 0;
   border-bottom: 2px solid transparent;
@@ -502,10 +485,7 @@ tbody tr:focus-visible {
 }
 
 /* ---- Settings page ---- */
-/* Fills the window (the app bar is hidden here): no inset or rounding, unlike the torrent list. */
 #settings-view {
-  margin: 0;
-  border-radius: 0;
   /* Header across the top; the tabs in a column on the left, the open panel beside them. */
   display: grid;
   grid-template-columns: 11rem 1fr;
