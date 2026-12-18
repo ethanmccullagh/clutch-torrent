@@ -351,6 +351,160 @@ tbody tr:focus-visible {
   color: var(--on-surface-muted);
 }
 
+/* ---- Drop-down (main.js): a button and a listbox, themed, instead of a native <select> ---- */
+.dropdown {
+  position: relative;
+}
+/* Looks like a text box, with a chevron on the right. */
+.dropdown-button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 2.35rem;
+  padding: 0 2rem 0 0.5rem;
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--on-surface);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dropdown-button::after {
+  content: "";
+  position: absolute;
+  right: 0.5rem;
+  top: calc(50% - 9px);
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+  background: var(--on-surface-muted); /* the mask makes this the chevron's colour */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dropdown-button:hover {
+  border-color: var(--on-surface-muted);
+}
+.dropdown-button:focus-visible,
+.dropdown-button[aria-expanded="true"] {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+.dropdown-options {
+  /* Fixed, placed by main.js against the button: not clipped by a dialog's scrolling area. */
+  position: fixed;
+  z-index: 1;
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3); /* like the dialogs' */
+}
+.dropdown-options [role="option"] {
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dropdown-options [role="option"]:hover,
+.dropdown-options .active {
+  background: var(--hover);
+}
+.dropdown-options [aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* ---- Categories (F15): the list in Settings → Categories ---- */
+.category-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--divider);
+}
+.category-list > li {
+  display: flex;
+  align-items: flex-start; /* Remove stays by the name when the folder is open */
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.category-list details {
+  flex: 1;
+  min-width: 0;
+}
+/* The default category's star is filled in the accent colour; the others are faint. */
+.category-list .category-default {
+  margin-left: -0.75rem; /* close to Remove, which the row's gap would push away */
+}
+.category-list .category-default svg {
+  fill: var(--divider);
+}
+.category-list .category-default:hover svg {
+  fill: var(--on-surface-muted);
+}
+.category-list .category-default[aria-pressed="true"] svg {
+  fill: var(--primary);
+}
+/* A file-tree row: the open/closed triangle, a folder icon, the name. */
+.category-list summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0;
+  cursor: pointer;
+  list-style: none; /* the marker is drawn below, so it lines up with the icon */
+}
+.category-list summary::-webkit-details-marker {
+  display: none;
+}
+.category-list summary::before {
+  content: "▸";
+  width: 1rem;
+  color: var(--on-surface-muted);
+}
+.category-list details[open] > summary::before {
+  content: "▾";
+}
+.category-list summary:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+.category-list svg {
+  flex-shrink: 0;
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+  fill: var(--on-surface-muted);
+}
+.category-subs {
+  list-style: none;
+  margin: 0 0 0.4rem;
+  padding: 0 0 0 2.4rem; /* under the parent's name, past its triangle and icon */
+}
+.category-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0;
+}
+.category-none {
+  padding: 0.2rem 0;
+  color: var(--on-surface-muted);
+}
+.category-list > .category-none {
+  padding: 0.6rem 0; /* the height of a category row */
+}
+
 /* ---- Details sidebar (F14): beside the list, which narrows to make room ---- */
 #torrents-view {
   display: flex;
@@ -653,6 +807,65 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.4);
 }
+.torrent-preview {
+  margin: 0 0 1rem;
+}
+.preview-summary {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--on-surface-muted);
+}
+.preview-files {
+  height: 8.5rem; /* fixed: room for the files before they arrive */
+  overflow-y: auto;
+  padding: 0 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+}
+.file-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0.4rem 0;
+}
+.file-tree li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0 0.1rem calc(var(--depth, 0) * 1.1rem);
+  font-size: 0.8rem;
+}
+.file-tree svg {
+  flex-shrink: 0;
+  width: 16px; /* whole pixels: fractional sizes blur */
+  height: 16px;
+  fill: var(--on-surface-muted);
+}
+.file-tree span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-message {
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+  color: var(--on-surface-muted);
+}
+/* A heading inside a dialog, like a Settings group's. */
+.dialog-subheading {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on-surface);
+}
+.category-torrent {
+  margin: 0 0 1rem;
+  color: var(--on-surface-muted);
+  overflow-wrap: anywhere; /* long torrent names without spaces */
+}
+.dialog-actions .back {
+  margin-right: auto; /* on its own at the left */
+}
 dialog h2 {
   margin: 0 0 1rem;
   font-size: 1.15rem;
@@ -673,6 +886,15 @@ select {
   background: var(--surface);
   border: 1px solid var(--divider);
   border-radius: var(--radius);
+}
+/* One height for text boxes and drop-downs, so side by side they line up: a native select
+   sizes itself (and ignores the inherited line height) unless told. 2.35rem is a text box's
+   own height: the 1.4 line height plus padding and border. */
+select,
+input:not([type="checkbox"], [type="radio"], [type="file"]) {
+  box-sizing: border-box;
+  height: 2.35rem;
+  line-height: 1.4;
 }
 fieldset {
   border: 0;
@@ -701,12 +923,20 @@ form + .group {
   font-weight: 500;
   color: var(--on-surface);
 }
-.group > legend + * {
+/* Everything after it, not only the next: that one may be hidden (an empty category list),
+   and a row beside the full-width float gets squeezed to nothing. */
+.group > legend ~ * {
   clear: both;
 }
 .field-row {
   display: flex;
   gap: 0.5rem;
+}
+/* The "/" between a category and its subcategory: they make a path. */
+.path-separator {
+  align-self: center;
+  font-size: 1.2rem;
+  color: var(--on-surface-muted);
 }
 .field-row label {
   margin-top: 0;

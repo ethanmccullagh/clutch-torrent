@@ -258,6 +258,17 @@ function element(tag, className, text) {
   return el;
 }
 
+// A Material icon (24×24 path) for building in JS, hidden from screen readers.
+function icon(d) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
 // Label/value rows; a value may be an element.
 function detailsRows(rows) {
   const dl = element("dl");
@@ -295,13 +306,11 @@ function renderDetails(d) {
   const copy = element("button", "button text icon-only details-copy");
   copy.title = "Copy info hash";
   copy.setAttribute("aria-label", "Copy info hash");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z");
-  svg.append(path);
-  copy.append(svg);
+  copy.append(
+    icon(
+      "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+    ),
+  );
   copy.addEventListener("click", () =>
     navigator.clipboard.writeText(d.infoHash).then(
       () => notify("Info hash copied"),
@@ -312,6 +321,7 @@ function renderDetails(d) {
   const general = [
     ["Status", status],
     ...(d.error ? [["Error", element("span", "error", d.error)]] : []),
+    ["Category", d.category ?? "None"],
     ["Folder", element("span", "details-path", d.folder)],
     ["Info hash", hash],
     ["Size", d.size ? formatBytes(d.size) : "–"],
@@ -413,11 +423,226 @@ $("snackbar").addEventListener("click", () => ($("snackbar").hidden = true));
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
-$("open-add").addEventListener("click", () => {
+// ---- Categories (F15): a folder per category, subcategories typed when adding ----
+// The download folder, for the Add dialog's "Saved in" line; null until settings are read.
+let addFolder = null;
+
+// Why `name` can't be a category or subcategory, or null. The engine checks the same.
+function folderNameProblem(name) {
+  if (!name) return "can't be empty";
+  if (name.length > 100) return "is longer than 100 characters";
+  if (/[/\\:*?"<>|\x00-\x1f\x7f]/.test(name)) return `can't contain / \\ : * ? " < > |`;
+  if (name.startsWith(".") || name.endsWith(".")) return "can't start or end with a dot";
+  return null;
+}
+
+function showAddFolder() {
+  const category = chosenCategory;
+  const subcategory = $("add-subcategory").value.trim();
+  $("add-folder").hidden = !addFolder;
+  if (!addFolder) return;
+  const sep = addFolder.includes("\\") ? "\\" : "/";
+  const folder = [addFolder, category, subcategory].filter(Boolean).join(sep);
+  $("add-folder").textContent = folder;
+}
+
+$("open-add").addEventListener("click", async () => {
   $("add-form").reset();
   $("add-error").textContent = "";
+  addSettings = null;
+  $("add-submit").textContent = "Add";
   $("add-dialog").showModal();
+  addSettings = await invoke("get_settings").catch(() => null); // none: no categories offered
+  if (addSettings?.categories.length) $("add-submit").textContent = "Next";
 });
+let addSettings = null; // read when the Add dialog opens
+let addingTorrent = null; // { name, args }: chosen in the Add dialog, waiting for a category
+
+// Opens the category dialog for the torrent just chosen in the Add dialog.
+function chooseCategoryFor(torrent) {
+  addingTorrent = torrent;
+  $("category-form").reset();
+  $("category-error").textContent = "";
+  $("category-torrent").textContent = torrent.name;
+  $("subcategory-options").replaceChildren();
+  addFolder = addSettings.downloadFolder ?? addSettings.defaultDownloadFolder;
+  setCategoryOptions(addSettings.categories, addSettings.defaultCategory ?? "");
+  $("category-dialog").showModal();
+  showPreview(torrent);
+}
+
+// The torrent's files under its name; Add doesn't wait for them.
+async function showPreview(torrent) {
+  // Messages go in the box, which has a fixed height: the dialog doesn't resize when files arrive.
+  const say = (text) => $("preview-files").replaceChildren(element("p", "preview-message", text));
+  $("preview-summary").textContent = "Files";
+  say(torrent.args.magnet ? "Getting the file list from peers…" : "Reading the file list…");
+  let preview;
+  try {
+    preview = await invoke("preview_torrent", torrent.args);
+  } catch (error) {
+    if (addingTorrent === torrent) say(`No file list: ${error}`);
+    return;
+  }
+  if (addingTorrent !== torrent) return; // closed, or another torrent, meanwhile
+  const { name, files } = preview;
+  if (name) $("category-torrent").textContent = name;
+  const size = files.reduce((sum, f) => sum + f.size, 0);
+  $("preview-summary").textContent = `${files.length} ${files.length === 1 ? "file" : "files"}, ${formatBytes(size)}`;
+  $("preview-files").replaceChildren(fileTree(files));
+}
+
+// A file tree from paths in the torrent ("Subs/English.srt"): each folder once, then what's in it
+// indented below; folders before files.
+const FILE_ICONS = {
+  video: "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z",
+  text: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
+  other: "M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z",
+};
+const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|ts|flv)$/i;
+const TEXT = /\.(txt|nfo|md|log|srt|sub|ass|ssa|vtt)$/i;
+
+function fileTree(files) {
+  const root = { folders: new Map(), files: [] };
+  for (const f of files) {
+    const parts = f.name.split(/[\\/]/);
+    let node = root;
+    for (const folder of parts.slice(0, -1)) {
+      if (!node.folders.has(folder)) node.folders.set(folder, { folders: new Map(), files: [] });
+      node = node.folders.get(folder);
+    }
+    node.files.push({ ...f, base: parts.at(-1) });
+  }
+  const ul = element("ul", "file-tree");
+  const row = (d, name, depth, title) => {
+    const li = element("li");
+    li.style.setProperty("--depth", depth); // CSSOM: allowed by the CSP, unlike style=
+    li.append(icon(d), element("span", null, name));
+    li.title = title; // the name may be cut short
+    ul.append(li);
+  };
+  const add = (node, depth) => {
+    for (const [name, folder] of node.folders) {
+      row(FOLDER_ICON, name, depth, name);
+      add(folder, depth + 1);
+    }
+    for (const f of node.files) {
+      const kind = VIDEO.test(f.base) ? "video" : TEXT.test(f.base) ? "text" : "other";
+      row(FILE_ICONS[kind], f.base, depth, `${f.name} (${formatBytes(f.size)})`);
+    }
+  };
+  add(root, 0);
+  return ul;
+}
+
+// The category drop-down: a button that opens a listbox (ARIA "select-only combobox"). Focus
+// stays on the button; the highlighted option is its aria-activedescendant.
+let chosenCategory = ""; // "": no category
+let categoryOptions = [""]; // values; "" (no category) last
+let activeOption = 0;
+const categoryButton = $("add-category");
+const categoryList = $("add-category-options");
+const optionLabel = (value) => value || "No category";
+
+function setCategoryOptions(names, chosen) {
+  categoryOptions = [...names, ""];
+  categoryList.replaceChildren(
+    ...categoryOptions.map((value, i) => {
+      const li = element("li", null, optionLabel(value));
+      li.id = `add-category-option-${i}`;
+      li.setAttribute("role", "option");
+      li.addEventListener("mousedown", (event) => event.preventDefault()); // focus stays put
+      li.addEventListener("click", () => {
+        chooseCategory(value);
+        closeCategoryList();
+      });
+      return li;
+    }),
+  );
+  closeCategoryList();
+  chosenCategory = null; // so choosing fetches its subcategories
+  chooseCategory(chosen);
+}
+
+async function chooseCategory(category) {
+  const changed = category !== chosenCategory;
+  chosenCategory = category;
+  categoryButton.textContent = optionLabel(category);
+  for (const [i, li] of [...categoryList.children].entries()) {
+    li.setAttribute("aria-selected", categoryOptions[i] === category);
+  }
+  $("add-subcategory").disabled = !category;
+  if (!category) $("add-subcategory").value = "";
+  showAddFolder();
+  if (!changed) return;
+  $("subcategory-options").replaceChildren();
+  if (!category) return;
+  const names = await invoke("subcategories", { category }).catch(() => []);
+  if (chosenCategory !== category) return; // changed meanwhile
+  $("subcategory-options").replaceChildren(...names.map((name) => new Option(name)));
+}
+
+function highlightOption(i) {
+  activeOption = Math.max(0, Math.min(categoryOptions.length - 1, i));
+  for (const [j, li] of [...categoryList.children].entries()) li.classList.toggle("active", j === activeOption);
+  const active = categoryList.children[activeOption];
+  categoryButton.setAttribute("aria-activedescendant", active.id);
+  active.scrollIntoView({ block: "nearest" });
+}
+
+function openCategoryList() {
+  categoryList.hidden = false;
+  categoryButton.setAttribute("aria-expanded", "true");
+  // Under the button, or above it if there's no room below; as wide as the button.
+  const button = categoryButton.getBoundingClientRect();
+  const height = categoryList.offsetHeight;
+  const below = innerHeight - button.bottom - 4 >= height || button.top - 4 < height;
+  categoryList.style.left = `${button.left}px`;
+  categoryList.style.width = `${button.width}px`;
+  categoryList.style.top = `${below ? button.bottom + 4 : button.top - 4 - height}px`;
+  highlightOption(categoryOptions.indexOf(chosenCategory));
+}
+// Fixed, it would be left where the button was; scrolling the list itself is fine.
+addEventListener("resize", closeCategoryList);
+addEventListener("scroll", (event) => event.target !== categoryList && closeCategoryList(), true);
+
+function closeCategoryList() {
+  categoryList.hidden = true;
+  categoryButton.setAttribute("aria-expanded", "false");
+  categoryButton.removeAttribute("aria-activedescendant");
+}
+
+categoryButton.addEventListener("click", () =>
+  categoryList.hidden ? openCategoryList() : closeCategoryList(),
+);
+categoryButton.addEventListener("blur", closeCategoryList);
+categoryButton.addEventListener("keydown", (event) => {
+  const open = !categoryList.hidden;
+  const key = event.key;
+  if (!open) {
+    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(key)) {
+      event.preventDefault(); // Enter would submit the form, Space would click
+      openCategoryList();
+    }
+    return;
+  }
+  const move = { ArrowDown: activeOption + 1, ArrowUp: activeOption - 1, Home: 0, End: Infinity }[key];
+  if (move !== undefined) {
+    event.preventDefault();
+    highlightOption(move);
+  } else if (key === "Enter" || key === " ") {
+    event.preventDefault();
+    chooseCategory(categoryOptions[activeOption]);
+    closeCategoryList();
+  } else if (key === "Escape") {
+    event.preventDefault(); // closes the list, not the dialog
+    event.stopPropagation();
+    closeCategoryList();
+  } else if (key === "Tab") {
+    closeCategoryList();
+  }
+});
+$("add-subcategory").addEventListener("input", showAddFolder);
 
 // ---- Settings page: replaces the torrent list; every change applies right away ----
 let savedProxyPort;
@@ -445,6 +670,10 @@ $("open-settings").addEventListener("click", async () => {
       ? "No port is in use now, so the torrent engine is off."
       : "Not in use: VPN mode is off.";
   $("vpn-mode").checked = settings.vpnMode;
+  categories = settings.categories;
+  defaultCategory = settings.defaultCategory;
+  renderCategories();
+  $("new-category").value = "";
   $("download-folder").placeholder = settings.defaultDownloadFolder;
   $("download-folder").value = settings.downloadFolder ?? "";
   $("start-when-added").checked = settings.startWhenAdded;
@@ -553,6 +782,8 @@ async function saveTorrentSettings() {
     maxPeers: Number($("max-peers").value),
     useDht: $("use-dht").checked,
     ratioLimit: $("limit-ratio").checked ? Number($("max-ratio").value) : null,
+    categories,
+    defaultCategory,
   };
   try {
     await invoke("set_torrent_settings", { settings });
@@ -562,10 +793,112 @@ async function saveTorrentSettings() {
   }
 }
 // After a failed save: the folder field can't be edited, so it must not show one that isn't used.
+// The category list likewise goes back to the saved one.
 async function showSavedFolder() {
   const settings = await invoke("get_settings").catch(() => null);
-  if (settings) $("download-folder").value = settings.downloadFolder ?? "";
+  if (!settings) return;
+  $("download-folder").value = settings.downloadFolder ?? "";
+  categories = settings.categories;
+  defaultCategory = settings.defaultCategory;
+  renderCategories();
 }
+
+// Settings → Categories: saved with the other torrent settings (set_torrent_settings) on every change.
+let categories = [];
+let defaultCategory = null; // one of categories, chosen when the Add dialog opens
+const STAR_ICON = "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z";
+// A tree: each category folds out to its subcategories, the folders in it on disk (read when
+// opened, so always current). Which are open survives a redraw.
+const FOLDER_ICON = "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z";
+const openCategories = new Set();
+
+async function showSubcategories(name, list) {
+  const names = await invoke("subcategories", { category: name }).catch(() => null);
+  if (names == null) {
+    list.replaceChildren(element("li", "category-none", "Couldn't read its folder."));
+  } else if (!names.length) {
+    list.replaceChildren(element("li", "category-none", "No subcategories yet."));
+  } else {
+    list.replaceChildren(
+      ...names.map((sub) => {
+        const li = element("li", "category-sub");
+        li.append(icon(FOLDER_ICON), element("span", null, sub));
+        return li;
+      }),
+    );
+  }
+}
+
+function renderCategories() {
+  if (!categories.length) {
+    $("category-list").replaceChildren(element("li", "category-none", "No categories yet."));
+    return;
+  }
+  $("category-list").replaceChildren(
+    ...categories.map((name) => {
+      const li = element("li");
+      const folder = element("details");
+      const summary = element("summary");
+      summary.append(icon(FOLDER_ICON), element("span", null, name));
+      const subs = element("ul", "category-subs");
+      subs.setAttribute("aria-label", `Subcategories of ${name}`);
+      folder.append(summary, subs);
+      folder.addEventListener("toggle", () => {
+        if (folder.open) {
+          openCategories.add(name);
+          showSubcategories(name, subs);
+        } else {
+          openCategories.delete(name);
+        }
+      });
+      folder.open = openCategories.has(name); // fires toggle, which fills it
+
+      const star = element("button", "button text icon-only category-default");
+      star.type = "button";
+      star.append(icon(STAR_ICON));
+      star.setAttribute("aria-label", `Default category: ${name}`);
+      star.title = name === defaultCategory ? "The default category" : "Make this the default category";
+      star.setAttribute("aria-pressed", name === defaultCategory);
+      star.addEventListener("click", () => {
+        defaultCategory = name === defaultCategory ? null : name;
+        renderCategories();
+        saveTorrentSettings();
+      });
+
+      const remove = element("button", "button text", "Remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${name}`);
+      remove.addEventListener("click", () => {
+        categories = categories.filter((c) => c !== name);
+        if (defaultCategory === name) defaultCategory = null;
+        openCategories.delete(name);
+        renderCategories();
+        saveTorrentSettings();
+      });
+      li.append(folder, star, remove);
+      return li;
+    }),
+  );
+}
+function addCategory() {
+  const name = $("new-category").value.trim();
+  const problem = folderNameProblem(name);
+  if (problem) return notify(`The category ${problem}.`);
+  if (categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+    return notify(`There is already a category ${name}.`);
+  }
+  categories = [...categories, name];
+  $("new-category").value = "";
+  renderCategories();
+  saveTorrentSettings();
+}
+$("save-category").addEventListener("click", addCategory);
+$("new-category").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addCategory();
+  }
+});
 for (const input of torrentSettings) {
   input.addEventListener("change", () => {
     // Each click on a number's arrows is a change, and saving may restart the torrent engine.
@@ -586,6 +919,7 @@ $("browse-download-folder").addEventListener("click", async () => {
 });
 
 $("add-form").addEventListener("submit", async (event) => {
+  // Checked first: the dialog can only be kept open before anything is awaited.
   const magnet = $("magnet").value.trim();
   const file = $("torrent-file").files[0];
   let name;
@@ -608,19 +942,43 @@ $("add-form").addEventListener("submit", async (event) => {
     $("add-error").textContent = "Enter a magnet link or choose a .torrent file.";
     return;
   }
+  if (addSettings?.categories.length) chooseCategoryFor({ name, args });
+  else addTorrent({ name, args }, null, null);
+});
 
-  // The dialog closes now; the torrent shows as pending until the engine has it.
+$("category-form").addEventListener("submit", (event) => {
+  const category = chosenCategory || null;
+  const subcategory = (category && $("add-subcategory").value.trim()) || null;
+  const problem = subcategory && folderNameProblem(subcategory);
+  if (problem) {
+    event.preventDefault();
+    $("category-error").textContent = `The subcategory ${problem}.`;
+    return;
+  }
+  addTorrent(addingTorrent, category, subcategory);
+});
+// Back to the Add dialog, which still holds the magnet link or file.
+$("category-back").addEventListener("click", () => {
+  $("category-dialog").close();
+  $("add-dialog").showModal();
+});
+$("category-dialog").addEventListener("close", () => {
+  addingTorrent = null; // Cancel or Escape drops the torrent
+});
+
+async function addTorrent({ name, args }, category, subcategory) {
+  // The dialog has closed; the torrent shows as pending until the engine has it.
   const entry = { id: `pending-${nextPendingId++}`, name, size: 0, progress: 0, status: "pending", down: 0, up: 0, peers: 0 };
   pending.push(entry);
   renderTorrents();
   try {
-    await invoke("add_torrent", args);
+    await invoke("add_torrent", { ...args, category, subcategory });
   } catch (error) {
     notify(`Couldn't add ${name}: ${error}`);
   }
   pending.splice(pending.indexOf(entry), 1);
   refreshTorrents();
-});
+}
 
 // ---- WireGuard profiles (VPN tab) ----
 // Each: { id, name, address, dns, publicKey, endpoint, keyStore: "keyring" | "file" }

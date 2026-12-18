@@ -541,6 +541,32 @@ async fn set_torrent_settings(
     })
 }
 
+/// The download folder new torrents go to.
+fn download_folder(state: &AppState) -> Result<PathBuf, String> {
+    let saved = Settings::load(&state.settings_path)?
+        .torrents
+        .download_folder;
+    Ok(saved.unwrap_or_else(|| state.download_dir.clone()))
+}
+
+/// The subfolders of a category's folder, sorted, for the Add dialog to suggest as
+/// subcategories (F15). None if it has no folder yet.
+#[tauri::command]
+fn subcategories(state: State<'_, AppState>, category: String) -> Result<Vec<String>, String> {
+    let category = torrents::check_folder_name(&category).map_err(|e| e.to_string())?;
+    let Ok(entries) = std::fs::read_dir(download_folder(&state)?.join(category)) else {
+        return Ok(Vec::new()); // nothing added to it yet
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    Ok(names)
+}
+
 /// Let the user choose a download folder; `None` if they cancel. Nothing is saved yet.
 #[tauri::command]
 async fn pick_download_folder(
@@ -695,10 +721,18 @@ async fn add_torrent(
     state: State<'_, AppState>,
     magnet: Option<String>,
     torrent_file: Option<Vec<u8>>,
+    category: Option<String>,
+    subcategory: Option<String>,
 ) -> Result<(), String> {
-    let start = Settings::load(&state.settings_path)?
-        .torrents
-        .start_when_added;
+    let settings = Settings::load(&state.settings_path)?.torrents;
+    let start = settings.start_when_added;
+    // Only a category from the list, so a renamed or removed one can't make a stray folder.
+    if let Some(category) = &category {
+        if !settings.categories.contains(category) {
+            return Err(format!("there is no category {category:?} any more"));
+        }
+    }
+    let subcategory = subcategory.filter(|s| !s.trim().is_empty());
     loop {
         let session = session(&app).await?;
         let add = match (&magnet, &torrent_file) {
@@ -706,13 +740,52 @@ async fn add_torrent(
             (None, Some(bytes)) => librqbit::AddTorrent::from_bytes(bytes.clone()),
             (None, None) => return Err("no magnet link or .torrent file".into()),
         };
-        match torrents::add(&session, add, start).await {
+        let (category, subcategory) = (category.as_deref(), subcategory.as_deref());
+        match torrents::add_to(&session, add, start, category, subcategory).await {
             Ok(_) => return Ok(()),
             // The engine restarted meanwhile: add it to the new session, if there is one.
             Err(_) if session.cancellation_token().is_cancelled() => continue,
             Err(e) => return Err(format!("{e:#}")),
         }
     }
+}
+
+/// What the category dialog shows of a torrent before it's added (F15).
+#[derive(Serialize)]
+struct TorrentPreview {
+    name: String,
+    files: Vec<FileView>,
+}
+
+/// The name and files of a magnet link or .torrent file, without adding it. A magnet link's
+/// metadata comes from peers: given up on after `PREVIEW_TIMEOUT`.
+#[tauri::command]
+async fn preview_torrent(
+    app: tauri::AppHandle,
+    magnet: Option<String>,
+    torrent_file: Option<Vec<u8>>,
+) -> Result<TorrentPreview, String> {
+    const PREVIEW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+    let session = session(&app).await?;
+    let add = match magnet {
+        Some(magnet) => librqbit::AddTorrent::from_url(magnet),
+        None => {
+            librqbit::AddTorrent::from_bytes(torrent_file.ok_or("no magnet link or .torrent file")?)
+        }
+    };
+    let (name, files) = tokio::time::timeout(PREVIEW_TIMEOUT, torrents::preview(&session, add))
+        .await
+        .map_err(|_| "no peers sent its file list in time".to_string())?
+        .map_err(|e| format!("{e:#}"))?;
+    let files = files
+        .into_iter()
+        .map(|(name, size)| FileView {
+            name,
+            size,
+            done: 0,
+        })
+        .collect();
+    Ok(TorrentPreview { name, files })
 }
 
 /// A row in the torrent list.
@@ -815,6 +888,8 @@ fn status_key(stats: &librqbit::TorrentStats) -> &'static str {
 #[serde(rename_all = "camelCase")]
 struct TorrentDetails {
     name: String,
+    /// E.g. "Movies / Dune"; `None` outside the categories (F15).
+    category: Option<String>,
     status: &'static str,
     error: Option<String>,
     folder: String,
@@ -868,7 +943,36 @@ struct FileView {
     done: u64,
 }
 
-fn details(t: &librqbit::ManagedTorrent, id: usize, uploaded: u64) -> TorrentDetails {
+/// "Movies / Dune" for a torrent in `<downloads>/Movies/Dune`, if Movies is a category (F15).
+/// `own`: a multi-file torrent's name, as added with only a category it's in a folder of its own
+/// (`Movies/<name>`), which isn't a subcategory.
+fn category_of(
+    folder: &std::path::Path,
+    downloads: &std::path::Path,
+    categories: &[String],
+    own: Option<&str>,
+) -> Option<String> {
+    let mut parts: Vec<String> = folder
+        .strip_prefix(downloads)
+        .ok()?
+        .iter()
+        .map(|part| part.to_string_lossy().into_owned())
+        .collect();
+    if !categories.contains(parts.first()?) {
+        return None;
+    }
+    if parts.len() > 1 && own.is_some_and(|own| parts.last().is_some_and(|last| last == own)) {
+        parts.pop();
+    }
+    Some(parts.join(" / "))
+}
+
+fn details(
+    t: &librqbit::ManagedTorrent,
+    id: usize,
+    uploaded: u64,
+    category: Option<String>,
+) -> TorrentDetails {
     let stats = t.stats();
     let live = stats.live.as_ref();
     let files = t
@@ -887,6 +991,7 @@ fn details(t: &librqbit::ManagedTorrent, id: usize, uploaded: u64) -> TorrentDet
         .unwrap_or_default(); // a magnet link still fetching metadata
     TorrentDetails {
         name: t.name().unwrap_or_else(|| format!("Torrent {id}")),
+        category,
         status: status_key(&stats),
         error: stats.error.clone(),
         folder: t.output_folder().to_string_lossy().into_owned(),
@@ -932,6 +1037,7 @@ fn details(t: &librqbit::ManagedTorrent, id: usize, uploaded: u64) -> TorrentDet
 #[tauri::command]
 async fn torrent_details(
     app: tauri::AppHandle,
+    state: State<'_, AppState>,
     uploads: State<'_, uploads::Uploads>,
     id: usize,
 ) -> Result<TorrentDetails, String> {
@@ -940,7 +1046,20 @@ async fn torrent_details(
         .get(id.into())
         .ok_or("that torrent was removed")?;
     let uploaded = uploads.total(&torrent.info_hash().as_string());
-    Ok(details(&torrent, id, uploaded))
+    let multi_file = torrent.with_metadata(|m| m.file_infos.len() > 1);
+    let own = multi_file
+        .unwrap_or(false)
+        .then(|| torrent.name())
+        .flatten();
+    let categories = Settings::load(&state.settings_path)?.torrents.categories;
+    let downloads = download_folder(&state)?;
+    let category = category_of(
+        torrent.output_folder(),
+        &downloads,
+        &categories,
+        own.as_deref(),
+    );
+    Ok(details(&torrent, id, uploaded, category))
 }
 
 /// Stop (pause) or start torrents from the toolbar.
@@ -1119,6 +1238,8 @@ fn main() {
             add_torrent,
             list_torrents,
             torrent_details,
+            subcategories,
+            preview_torrent,
             remove_torrent,
             set_paused
         ])
@@ -1129,6 +1250,33 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F15: the category shown for a torrent's folder.
+    #[test]
+    fn category_comes_from_the_folder() {
+        let downloads = std::path::Path::new("/dl");
+        let categories = ["Movies".to_string(), "TV Shows".to_string()];
+        let of = |folder: &str, own| {
+            category_of(std::path::Path::new(folder), downloads, &categories, own)
+        };
+        assert_eq!(of("/dl/Movies", None).as_deref(), Some("Movies"));
+        assert_eq!(
+            of("/dl/Movies/Dune", None).as_deref(),
+            Some("Movies / Dune")
+        );
+        // A multi-file torrent added with only a category has a folder of its own.
+        assert_eq!(
+            of("/dl/TV Shows/pair", Some("pair")).as_deref(),
+            Some("TV Shows")
+        );
+        assert_eq!(
+            of("/dl/TV Shows/Show", Some("pair")).as_deref(),
+            Some("TV Shows / Show")
+        );
+        assert_eq!(of("/dl", None), None);
+        assert_eq!(of("/dl/Other/x", None), None);
+        assert_eq!(of("/elsewhere/Movies", None), None);
+    }
 
     /// F14: the details of a torrent with two files, in a session behind a refusing proxy (no
     /// tunnel needed): everything known is filled in, and the files are listed.
@@ -1156,7 +1304,7 @@ mod tests {
         .unwrap();
         torrent.wait_until_initialized().await.unwrap();
 
-        let d = details(&torrent, 7, 3);
+        let d = details(&torrent, 7, 3, Some("Movies".into()));
         assert_eq!(d.name, "pair");
         assert_eq!(d.status, "paused");
         assert_eq!(d.folder, dir.join("pair").to_string_lossy());

@@ -274,6 +274,20 @@
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" /></svg
           >Torrents
         </button>
+        <!-- Material "folder". -->
+        <button
+          role="tab"
+          id="tab-categories"
+          aria-controls="panel-categories"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"
+            /></svg
+          >Categories
+        </button>
       </div>
 
       <section
@@ -407,6 +421,36 @@
           <p id="ratio-hint" class="hint">
             Uploaded ÷ size. At 2, a torrent stops after uploading twice its
             size. Start it again to keep seeding.
+          </p>
+        </fieldset>
+      </section>
+
+      <!-- F15: offered in the Add dialog; each is a folder in the download folder. -->
+      <section
+        id="panel-categories"
+        role="tabpanel"
+        aria-labelledby="tab-categories"
+        tabindex="0"
+        hidden
+      >
+        <fieldset class="group" aria-describedby="categories-hint">
+          <legend>Categories</legend>
+          <div class="field-row">
+            <input
+              id="new-category"
+              aria-label="New category"
+              placeholder="e.g. Movies"
+              autocomplete="off"
+            />
+            <button id="save-category" type="button" class="button outlined">
+              Add
+            </button>
+          </div>
+          <ul id="category-list" class="category-list"></ul>
+          <p id="categories-hint" class="hint">
+            Each category is a folder in the download folder, and can be chosen
+            when adding a torrent. Removing one keeps its folder and the torrents
+            in it.
           </p>
         </fieldset>
       </section>
@@ -583,6 +627,70 @@
         <input id="torrent-file" type="file" accept=".torrent" />
         <p id="add-error" class="error" role="alert"></p>
         <div class="dialog-actions">
+          <button type="button" class="button text" data-close>Cancel</button>
+          <button id="add-submit" type="submit" class="button contained">Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- F15: after the Add dialog, when there are categories (added in Settings): where it goes. -->
+    <dialog id="category-dialog" aria-labelledby="category-title">
+      <form id="category-form" method="dialog">
+        <h2 id="category-title">Add torrent</h2>
+        <p id="category-torrent" class="category-torrent"></p>
+        <!-- What it holds (preview_torrent): a magnet link's file list comes from peers. -->
+        <section class="torrent-preview" aria-labelledby="preview-summary">
+          <p id="preview-summary" class="preview-summary"></p>
+          <div id="preview-files" class="preview-files"></div>
+        </section>
+        <h3 class="dialog-subheading">Saving to…</h3>
+        <div class="field-row">
+          <div>
+            <!-- A custom drop-down (main.js), not a <select>: the native macOS menu doesn't
+                 match the app. ARIA "select-only combobox" pattern. -->
+            <span id="add-category-label" class="visually-hidden">Category</span>
+            <div class="dropdown">
+              <button
+                id="add-category"
+                type="button"
+                class="dropdown-button"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="add-category-options"
+                aria-labelledby="add-category-label"
+                aria-describedby="add-folder"
+              >
+                No category
+              </button>
+              <ul
+                id="add-category-options"
+                class="dropdown-options"
+                role="listbox"
+                aria-labelledby="add-category-label"
+                hidden
+              ></ul>
+            </div>
+          </div>
+          <span class="path-separator" aria-hidden="true">/</span>
+          <div>
+            <label for="add-subcategory" class="visually-hidden">Subcategory</label>
+            <!-- Suggests the folders already in the category; a new name makes a new one. -->
+            <input
+              id="add-subcategory"
+              list="subcategory-options"
+              autocomplete="off"
+              placeholder="Subcategory"
+              aria-describedby="add-folder"
+              disabled
+            />
+            <datalist id="subcategory-options"></datalist>
+          </div>
+        </div>
+        <p id="add-folder" class="hint" hidden></p>
+        <p id="category-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="category-back" type="button" class="button text back">Back</button>
           <button type="button" class="button text" data-close>Cancel</button>
           <button type="submit" class="button contained">Add</button>
         </div>

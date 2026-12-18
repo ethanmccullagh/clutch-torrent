@@ -59,6 +59,10 @@ pub struct TorrentSettings {
     use_dht: bool,
     /// Stop seeding at uploaded ÷ size; `None`: never (see `uploads::RatioLimit`).
     ratio_limit: Option<f64>,
+    /// Offered when adding a torrent, each a folder in the download folder (F15).
+    pub categories: Vec<String>,
+    /// Chosen when the Add dialog opens; one of `categories`, `None`: no category.
+    pub default_category: Option<String>,
 }
 
 /// KB/s. librqbit fails on a limit below one 16 KB block; the top keeps bytes/s within a u32.
@@ -76,6 +80,8 @@ impl Default for TorrentSettings {
             max_peers: 128, // librqbit's default
             use_dht: true,
             ratio_limit: None,
+            categories: Vec::new(),
+            default_category: None,
         }
     }
 }
@@ -94,6 +100,23 @@ impl TorrentSettings {
         if limits.iter().flatten().any(|l| !SPEED_LIMITS.contains(l)) {
             let (min, max) = SPEED_LIMITS.into_inner();
             return Err(format!("use a speed limit from {min} to {max} KB/s"));
+        }
+        for (i, name) in self.categories.iter().enumerate() {
+            if check_folder_name(name).map_err(|e| e.to_string())? != name {
+                return Err(format!("{name:?} has spaces at the start or end"));
+            }
+            // Case too: on macOS and Windows "Movies" and "movies" are the same folder.
+            if self.categories[..i]
+                .iter()
+                .any(|c| c.eq_ignore_ascii_case(name))
+            {
+                return Err(format!("there is already a category {name:?}"));
+            }
+        }
+        if let Some(name) = &self.default_category {
+            if !self.categories.contains(name) {
+                return Err(format!("the default category {name:?} isn't a category"));
+            }
         }
         if !MAX_PEERS.contains(&self.max_peers) {
             let (min, max) = MAX_PEERS.into_inner();
@@ -255,32 +278,137 @@ impl Engine {
     }
 }
 
-/// Add a magnet link or .torrent file, paused unless `start`. Fails if the session is stopped
-/// meanwhile (a magnet link can wait long for its metadata): the torrent would go to a session
-/// that's gone, which would also overwrite the list the next session saves.
+/// Add a magnet link or .torrent file, paused unless `start`, into the session's folder (see
+/// `add_to`).
+#[cfg(test)]
 pub async fn add(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
     start: bool,
 ) -> anyhow::Result<Arc<ManagedTorrent>> {
+    add_to(session, add, start, None, None).await
+}
+
+/// Add a magnet link or .torrent file, paused unless `start`, into `<session folder>/<category>`
+/// or `<category>/<subcategory>` (F15); without a category, into the session's folder. With a
+/// subcategory a multi-file torrent's files go straight into it; with only a category (and
+/// without one) they get a folder named after the torrent, so nothing spills loose. Fails if
+/// the session is stopped meanwhile (a magnet link can wait long for its metadata): the torrent
+/// would go to a session that's gone, which would also overwrite the list the next session saves.
+/// What a torrent holds, before it's added: its name, and each file's path in it and size.
+/// For a magnet link this fetches the metadata from peers, so it can take a while.
+pub async fn preview(
+    session: &Arc<Session>,
+    add: AddTorrent<'_>,
+) -> anyhow::Result<(String, Vec<(String, u64)>)> {
+    let listing = AddTorrentOptions {
+        list_only: true,
+        ..Default::default()
+    };
+    let response = session
+        .cancellation_token()
+        .run_until_cancelled(session.add_torrent(add, Some(listing)))
+        .await
+        .context("the torrent engine stopped")??;
+    let AddTorrentResponse::ListOnly(listed) = response else {
+        anyhow::bail!("torrent was added, not listed");
+    };
+    let files = listed
+        .info
+        .iter_file_details()
+        .filter(|f| !f.attrs().padding)
+        .map(|f| {
+            (
+                f.filename.to_pathbuf().to_string_lossy().into_owned(),
+                f.len,
+            )
+        })
+        .collect();
+    let name = listed.info.name().unwrap_or_default().into_owned();
+    Ok((name, files))
+}
+
+pub async fn add_to(
+    session: &Arc<Session>,
+    mut add: AddTorrent<'_>,
+    start: bool,
+    category: Option<&str>,
+    subcategory: Option<&str>,
+) -> anyhow::Result<Arc<ManagedTorrent>> {
+    let run = |add, options| async move {
+        session
+            .cancellation_token()
+            .run_until_cancelled(session.add_torrent(add, Some(options)))
+            .await
+            .context("the torrent engine stopped")?
+    };
     // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
     // already there; overwrite checks their pieces and resumes instead of failing.
-    let options = AddTorrentOptions {
+    let mut options = AddTorrentOptions {
         overwrite: true,
         paused: !start,
         ..Default::default()
     };
-    let added = session
-        .cancellation_token()
-        .run_until_cancelled(session.add_torrent(add, Some(options)))
-        .await
-        .context("the torrent engine stopped")??;
-    match added {
+    if let Some(category) = category {
+        let category = check_folder_name(category)?;
+        options.sub_folder = Some(match subcategory {
+            Some(sub) => format!("{category}/{}", check_folder_name(sub)?),
+            None => {
+                // The folder librqbit would give it without one: only multi-file torrents have
+                // their own, named after the torrent (librqbit checks the name for traversal).
+                // For a magnet link this fetches the metadata; the bytes, which keep its
+                // trackers, and the peers found are then added without fetching it again.
+                let listing = AddTorrentOptions {
+                    list_only: true,
+                    ..Default::default()
+                };
+                let listed = match run(add, listing).await? {
+                    AddTorrentResponse::ListOnly(listed) => listed,
+                    AddTorrentResponse::Added(_, t) | AddTorrentResponse::AlreadyManaged(_, t) => {
+                        return Ok(t); // already in the list, wherever it is
+                    }
+                };
+                let own = (listed.info.iter_file_details().count() > 1)
+                    .then(|| listed.output_folder.file_name())
+                    .flatten();
+                add = AddTorrent::from_bytes(listed.torrent_bytes);
+                options.initial_peers = Some(listed.seen_peers);
+                options.only_files = listed.only_files;
+                match own {
+                    Some(own) => format!("{category}/{}", own.to_string_lossy()),
+                    None => category.to_string(),
+                }
+            }
+        });
+    }
+    match run(add, options).await? {
         AddTorrentResponse::Added(_, torrent) | AddTorrentResponse::AlreadyManaged(_, torrent) => {
             Ok(torrent)
         }
         AddTorrentResponse::ListOnly(_) => anyhow::bail!("torrent was only listed, not added"),
     }
+}
+
+/// A category or subcategory name (F15), trimmed, or why it can't be one: names become folders,
+/// so nothing that could leave the downloads folder or that Windows refuses.
+pub fn check_folder_name(name: &str) -> anyhow::Result<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        anyhow::bail!("a category name can't be empty");
+    }
+    if name.chars().count() > 100 {
+        anyhow::bail!("{name:?} is longer than 100 characters");
+    }
+    if let Some(c) = name
+        .chars()
+        .find(|c| c.is_control() || r#"/\:*?"<>|"#.contains(*c))
+    {
+        anyhow::bail!("{name:?} can't contain {c:?}");
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        anyhow::bail!("{name:?} can't start or end with a dot");
+    }
+    Ok(name)
 }
 
 fn session_options(
@@ -629,6 +757,125 @@ mod tests {
             .expect("a session started with a port isn't listening");
         engine.stop().await;
         assert_eq!(*engine.listening().borrow(), None, "listening after stop");
+    }
+
+    /// F15: names that would leave the download folder, or that Windows refuses, aren't
+    /// categories; duplicate categories (in any case) aren't saved.
+    #[test]
+    fn category_names_are_checked() {
+        assert_eq!(check_folder_name("  Dune (2021) ").unwrap(), "Dune (2021)");
+        assert_eq!(check_folder_name("Café — 4K").unwrap(), "Café — 4K");
+        for bad in [
+            "",
+            "  ",
+            ".",
+            "..",
+            "../x",
+            "a/b",
+            r"a\b",
+            "a:b",
+            "x?",
+            ".hidden",
+            "end.",
+            "tab\there",
+        ] {
+            assert!(check_folder_name(bad).is_err(), "{bad:?} accepted");
+        }
+        assert!(check_folder_name(&"x".repeat(101)).is_err());
+        let with = |categories: &[&str]| TorrentSettings {
+            categories: categories.iter().map(|c| c.to_string()).collect(),
+            ..Default::default()
+        };
+        assert!(with(&["Movies", "TV Shows"]).check().is_ok());
+        assert!(with(&["Movies", "movies"]).check().is_err());
+        assert!(with(&[" Movies"]).check().is_err());
+        assert!(with(&["a/b"]).check().is_err());
+        let default = |name: &str| TorrentSettings {
+            default_category: Some(name.into()),
+            ..with(&["Movies"])
+        };
+        assert!(default("Movies").check().is_ok());
+        assert!(default("TV Shows").check().is_err());
+    }
+
+    /// F15: where `add_to` puts files. One file: straight into the category or subcategory.
+    /// Several files: straight into a subcategory, but into a folder named after the torrent
+    /// with only a category. Needs no tunnel: the proxy port refuses everything.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn categories_choose_the_folder() {
+        let refuser = native::bind_socks(0).await.unwrap();
+        let proxy_port = refuser.local_addr().unwrap().port();
+        let _refusing = tokio::spawn(native::refuse_connections(refuser));
+        let dir = std::env::temp_dir().join("clutch-test-categories");
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = Engine::new(dir.clone(), None, TorrentSettings::default());
+        let route = Route::Vpn {
+            proxy_port,
+            forwarded_port: None,
+        };
+        engine.run(route).await.unwrap();
+        let session = engine.session().await.unwrap();
+        // Different piece hashes, so different torrents.
+        let one = |hash: &str| {
+            format!("d4:infod6:lengthi5e4:name5:a.txt12:piece lengthi16384e6:pieces20:{hash}ee")
+        };
+        let two = |hash: &str| {
+            format!("d4:infod5:filesld6:lengthi5e4:pathl5:a.txteed6:lengthi5e4:pathl5:b.txteee4:name4:pair12:piece lengthi16384e6:pieces20:{hash}ee")
+        };
+        let cases = [
+            (
+                one("a".repeat(20).as_str()),
+                Some("Movies"),
+                Some("Dune"),
+                "Movies/Dune",
+            ),
+            (one("b".repeat(20).as_str()), Some("Movies"), None, "Movies"),
+            (
+                two("c".repeat(20).as_str()),
+                Some("TV Shows"),
+                Some("Show"),
+                "TV Shows/Show",
+            ),
+            (
+                two("d".repeat(20).as_str()),
+                Some("TV Shows"),
+                None,
+                "TV Shows/pair",
+            ),
+            (two("e".repeat(20).as_str()), None, None, "pair"),
+        ];
+        for (torrent, category, subcategory, folder) in cases {
+            let added = add_to(
+                &session,
+                AddTorrent::from_bytes(torrent.into_bytes()),
+                false,
+                category,
+                subcategory,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                added.output_folder(),
+                dir.join(folder),
+                "{category:?} {subcategory:?}"
+            );
+        }
+        assert!(add_to(
+            &session,
+            AddTorrent::from_bytes(one(&"f".repeat(20)).into_bytes()),
+            false,
+            Some("Movies"),
+            Some("../x")
+        )
+        .await
+        .is_err());
+        // The preview lists a torrent's files without adding it.
+        let fresh = AddTorrent::from_bytes(two(&"g".repeat(20)).into_bytes());
+        let (name, files) = preview(&session, fresh).await.unwrap();
+        assert_eq!(name, "pair");
+        let expected = [("a.txt", 5), ("b.txt", 5)].map(|(n, l)| (n.to_string(), l));
+        assert_eq!(files, expected);
+        engine.stop().await;
     }
 
     /// An engine that failed to start tries again when a setting changes.

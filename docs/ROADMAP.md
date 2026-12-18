@@ -59,6 +59,7 @@ Priorities are a first guess, for you to reorder.
 | F11 | Low | Check port forwarding with other providers that offer NAT-PMP, and update the README's table | The NAT-PMP code is generic, but only Proton has been tried | S | Idea |
 | F12 | Low | Speed schedule (alternative limits at set times) | Common in other clients | M | Idea |
 | F14 | High | Details sidebar for the selected torrent (read only): status, transfer, trackers, peers, files | The list shows one line per torrent; errors, tracker problems and where files go can't be seen | M | In progress: built on branch `bug-1` (not committed); manual checks left |
+| F15 | High | Categories: pick one when adding a torrent (each a folder in the downloads folder), with subcategories typed on the fly (`Movies/Dune`) | Everything lands in one folder; sorting by hand afterwards | M | In progress |
 | F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
 
 ## Feature plans
@@ -101,6 +102,75 @@ Priorities are a first guess, for you to reorder.
   - Should the panel stay open (empty) when the selection is cleared, or close? Decided
     2026-12-18: the app bar toggle decides; with nothing selected it says to select a torrent.
 
+### F15: Categories
+
+- **The user sees:**
+  - **Adding**: with categories, the Add dialog's button is Next, and a second dialog (also
+    "Add torrent", with the torrent's name, its file count, size and files from
+    `preview_torrent` (a list-only add; a magnet link's come from peers, given up after 60 s,
+    and Add doesn't wait), and Back) follows with a custom drop-down (not a native `<select>`,
+    whose macOS menu doesn't match the app), a subcategory box and the folder; Cancel there
+    drops the torrent. With none, Add adds straight away.
+  - **Settings → Categories** (its own tab): a tree of the categories (e.g. Movies, TV Shows),
+    each folding out to its subcategories (the folders in it on disk, read when opened), with
+    Add and Remove for categories, and a star to make one the default (settings.json
+    `defaultCategory`, chosen when the Add dialog opens; "No category" is last in its list).
+    Removing one only takes it off the list: its folder and the torrents in it stay.
+  - **Add dialog:** a Category menu (None, then the categories) and, once a category is chosen,
+    a Subcategory field. The field suggests the subfolders already in that category's folder
+    (Movies → Dune, Arrival…), and anything typed that isn't there yet is created on add. A
+    line under them shows where the files will go, e.g. `~/Downloads/Clutch/Movies/Dune`.
+  - **Where files go:** None: the downloads folder, as today. Category: `<downloads>/Movies`.
+    Category and subcategory: `<downloads>/Movies/Dune`. Folders are made when needed.
+    Multi-file torrents: see the open question.
+  - **Details sidebar (F14), General tab:** a Category row, e.g. "Movies / Dune".
+- **Changes:**
+  - `main.rs`: `Settings.categories: Vec<String>` (serde default, so old settings.json files
+    load). `add_torrent` takes `category` and `subcategory` (both optional) and passes
+    `AddTorrentOptions::sub_folder`; `torrents::add` takes the options it needs. A new
+    `subcategories(category)` command lists the folder's subfolders, sorted. A new
+    `set_categories` command saves the list. `TorrentDetails` gains `category`, worked out
+    from the torrent's folder relative to the downloads folder (nothing extra is stored:
+    librqbit already keeps each torrent's folder in its session file).
+  - One `check_folder_name` used for categories and subcategories, in the backend (the trust
+    boundary, since names become paths): trimmed, not empty, at most 100 characters, none of
+    `/ \ : * ? " < > |` or control characters, not `.` or `..`, not starting or ending with a
+    dot or space. The dialog shows the same message before sending.
+  - `index.html`, `main.js`, `styles.css`: the Add dialog fields (a `<select>` and an
+    `<input>` with a `<datalist>`), the Settings list, the details row. CSS variables only.
+- **Stays the same:** VPN mode, kill switch, routes and port forwarding (only the folder
+  changes). Torrents added before this keep their folders. Changing the downloads folder later
+  puts new categorised torrents under the new folder; older ones stay where they are (and show
+  no category, as their folder is no longer inside the downloads folder). No new dependencies.
+  F9 (folder per torrent in the Add dialog) stays separate.
+- **Tests:** `check_folder_name` cases (traversal, separators, reserved names, spaces). Adding
+  a one-file and a two-file torrent with a category and subcategory to a session behind the
+  refuser puts their files in the right folders. `subcategories` lists folders only, sorted,
+  and an empty list for a category with no folder yet. `torrent_details` reports the
+  category. Old settings.json without `categories` still loads. Manual checks for the dialog
+  and the Settings list.
+- **Decided 2026-12-18:** multi-file torrents (c); new categories from Settings only; no
+  Category column for now. (The questions as asked are kept below.)
+- **As built:** the categories are part of `TorrentSettings` (saved and checked by the existing
+  `set_torrent_settings`, no `set_categories` command; changing them doesn't restart the
+  engine). With only a category, `torrents::add_to` uses librqbit's list-only add to learn a
+  multi-file torrent's folder name, then adds the result (with its trackers and the peers
+  found) into `<category>/<name>`. `add_torrent` accepts only a category on the saved list.
+- **Open questions:**
+  - **Multi-file torrents.** librqbit puts a multi-file torrent's files straight into the
+    folder it's given. With a subcategory that's what you'd want (`Movies/Dune/<files>`); with
+    only a category, a season pack would spill loose into `TV Shows/`. Options: (a) always
+    straight into the chosen folder (simplest, spills without a subcategory); (b) like today
+    without a category: multi-file torrents get their own folder named after the torrent,
+    inside the chosen one (`Movies/Dune/Dune.2021.1080p/<files>`), which for magnet links
+    means fetching the metadata first (librqbit's list-only add) and then adding the result;
+    (c) a folder named after the torrent only when no subcategory is given. Plan: (c).
+  - **New categories from the Add dialog**, or only from Settings? Plan: Settings only, as you
+    described categories as a fixed set and subcategories as the on-the-fly part.
+  - **A Category column in the torrent list?** Plan: not now; F4 (sort and filter) is where it
+    would be useful.
+  - Renaming a category (moving its folder and torrents): not in this feature.
+
 Copy this template when a feature moves to Planned:
 
 ```markdown
@@ -123,6 +193,7 @@ Things no test covers, to try in the running app. Carried over from the 2026-12-
 - [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
 - [ ] B6: Start a torrent in the error state.
+- [ ] F15: in Settings → Categories, add Movies and TV Shows (Enter or Add), try a bad name (`a/b`) and a duplicate (`movies`), remove one; fold a category out and in (mouse, and Enter/Space on the row) and see its subfolders, or "No subcategories yet". In the Add dialog: no category row until there's a category; choose Movies, the subcategory field enables and suggests existing folders; type a new one (Dune), the "Saved in" line follows; a bad subcategory keeps the dialog open with a message. Add a magnet with only a category (several files: own folder) and one with a subcategory, and check the folders on disk and the details sidebar's Category row.
 - [ ] F14: select a torrent: its details show beside the list and refresh every second; with none selected the panel says to select one. The app bar's toggle hides and shows the panel (looks pressed while shown) and is remembered after a restart; switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a narrow window (the list scrolls sideways, the panel stays 360 px); Copy puts the info hash on the clipboard.
 
 ## Closed
