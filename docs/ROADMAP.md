@@ -1,0 +1,124 @@
+# Roadmap and issue tracker
+
+The single place for bugs, improvements, planned features and review history. GitHub issues
+aren't used. Replaces `REVIEW.md`; its history is under [Closed](#closed).
+
+## How to use this file
+
+- **IDs** never change and are never reused: `B` bug, `C` code improvement or chore, `F`
+  feature. Refer to them in commit messages (e.g. `Fix B2: write keys.json atomically`).
+- **Bug status:** Open → Fixed (commit) or Won't fix (why). **Feature status:** Idea → Planned
+  (has a plan below) → In progress → Done (commit).
+- **Severity:** High: an IP leak, exposure or data loss that is likely. Medium: data loss or
+  a wrong result in a realistic case. Low: rare, or only an annoyance.
+- **Before building a feature,** move it to Planned and write its plan under
+  [Feature plans](#feature-plans): what the user sees, what changes, what stays the same,
+  and how it's tested. Implement only once the plan is agreed.
+- Fixed bugs and finished features move to [Closed](#closed), newest first.
+
+## Bugs
+
+From the 2026-12-17 review of the whole app and bridge at `54f11f1`, unless noted.
+
+| ID | Severity | Area | Issue | Fix idea | Status |
+|---|---|---|---|---|---|
+| B1 | High | Port forwarding | Incoming connections on the forwarded port go to `127.0.0.1:<public port>` (`port_forward.rs`, `accept_loop`), whatever is listening there. If the torrent engine can't bind that port because another program holds it, `Engine::restart` falls back to running without a listener, and the bridge keeps relaying internet traffic to that other program. The same happens briefly while the session restarts on a new port. | Listen on a free loopback port and announce the public port (`ListenerOptions` has separate `listen_addr` and `announce_port`). The app tells the bridge which local port to relay to, and nothing is relayed while no session is listening. | Open |
+| B2 | Medium | Profiles | `keys.json` is overwritten in place (`write_keys`, truncate then write). A crash or full disk during the write loses every private key kept in the file. | Write next to it and rename, like `Settings::save`, keeping mode 0600. | Open |
+| B3 | Low | Ratio | `uploads.json` and `ratio-limit.json` are overwritten in place, and an unreadable file loads as empty without a message. A crash during a save resets every all-time upload total, and torrents the user restarted past the ratio limit get stopped again. | Write and rename (share the helper with B2). Log when a file can't be parsed. | Open |
+| B4 | Low | Startup | The startup auto-connect task calls `app.state::<AppState>()` (`connect`), but `AppState` is only managed a few lines after that task is spawned (`main.rs`, `setup`). If the task runs first it panics and the VPN just stays disconnected, with no message. | Call `app.manage(AppState { .. })` before spawning the task. | Open |
+| B5 | Low | UI | `list_torrents` (every 1 s) and `bridge_status` (every 2 s) are polled with `setInterval`, without waiting for the previous call. While a connect or engine restart holds the locks, calls pile up and then all return at once. The `bridge_status` poll has no error handler. | Start the next poll when the previous one finishes, and catch its errors. | Open |
+| B6 | Low | Torrents | Unchecked since 2026-12-09: does Start (unpause) work on a torrent in the error state? | Check by hand (see [Manual checks](#manual-checks)). | Open |
+
+## Code improvements
+
+| ID | Priority | Area | Improvement | Status |
+|---|---|---|---|---|
+| C1 | Medium | Bridge | A UDP ASSOCIATE resolves hostnames inside its relay loop (`socks5.rs`, `udp_associate`), so one slow DNS lookup holds up every datagram of that association (the DHT and UDP trackers share it) until smoltcp gives up. Resolve in a separate task, then send. | Idea |
+| C2 | Low | Repo | `profile.json.gz`, a 95 KB profiler dump, was committed in `f1b156c`. Remove it and add it to `.gitignore`. | Idea |
+| C3 | Low | Bridge | `wireguard.rs` still has commented-out debug `println!`s, and prints "wrong endpoint" on stdout for every stray packet. Delete the comments, and only print that line with `TRACE_PACKETS`. | Idea |
+| C4 | Low | App | `watch_bridge` checks every second whether a part of the bridge stopped. `Bridge::wait` could make it event-driven (the tunnel tasks would need to be awaited too). | Idea |
+| C5 | Low | Bridge | The engine→tunnel channel (`vpn_sender`) is unbounded, so memory grows without limit if UDP sends stall. A bounded channel would drop packets instead, which TCP recovers from. | Idea |
+
+## Planned features
+
+Priorities are a first guess, for you to reorder.
+
+| ID | Priority | Feature | Why | Size | Status |
+|---|---|---|---|---|---|
+| F1 | High | Reconnect the VPN automatically after the bridge fails or the handshake goes stale, with backoff | Today a failure stops every torrent until the user reconnects in Settings | M | Idea |
+| F2 | High | Remove a torrent and delete its files, with a confirmation | Remove keeps the files, and there is no way to delete them from Clutch | S | Idea |
+| F3 | High | Torrent details panel: files (choose which to download, priority), peers, trackers | No way to see or control what a torrent is doing | L | Idea |
+| F4 | Medium | Select several torrents, sort by any column, filter and search | Clumsy with many torrents (one selection, no sorting) | M | Idea |
+| F5 | Medium | Open `magnet:` links and `.torrent` files from the OS (URL scheme, file association), and drag and drop onto the window | Adding is copy and paste only | M | Idea |
+| F6 | Medium | System tray: close to tray, start on login | Closing the window stops seeding | M | Idea |
+| F7 | Medium | Auto-update (Tauri updater) and code-signed builds | Every release is downloaded by hand, and unsigned builds show warnings | M | Idea |
+| F8 | Low | Notify when a download finishes | Long downloads need checking | S | Idea |
+| F9 | Low | Download folder per torrent in the Add dialog | One folder for everything | S | Idea |
+| F10 | Low | WireGuard endpoints given as hostnames | Configs with `Endpoint = host:port` are refused at import | S | Idea |
+| F11 | Low | Check port forwarding with other providers that offer NAT-PMP, and update the README's table | The NAT-PMP code is generic, but only Proton has been tried | S | Idea |
+| F12 | Low | Speed schedule (alternative limits at set times) | Common in other clients | M | Idea |
+| F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
+
+## Feature plans
+
+None yet. Copy this template when a feature moves to Planned:
+
+```markdown
+### F<n>: <name>
+
+- **The user sees:**
+- **Changes:** (files and modules)
+- **Stays the same:** (VPN mode, kill switch, anything else from CLAUDE.md it touches)
+- **Tests:**
+- **Open questions:**
+```
+
+## Manual checks
+
+Things no test covers, to try in the running app. Carried over from the 2026-12-10 review.
+
+- [ ] VPN mode: turn it off and restart, then turn it on and restart. The status bar should say "VPN: Off", then connect.
+- [ ] Disconnect the VPN while a torrent runs: the list is replaced by a message saying why torrents are off.
+- [ ] Add a magnet, then change Maximum peers while it loads: it still appears (no test covers the retry).
+- [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
+- [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
+- [ ] B6: Start a torrent in the error state.
+
+## Closed
+
+### 2026-12-17: review of the whole app and bridge at `54f11f1`
+
+Read `desktop/src-tauri/src/`, `desktop/ui/main.js` and `bridge/src/` (not `vendor/rqbit`, and
+not the tests in depth). Found B1–B5 and C1–C5. Nothing was run.
+
+This review replaces the "run `/code-review high` again before merging into `main`" item from
+2026-12-10: `torrent-settings` (VPN mode `33f72bd`, fixes `df2b309`) was merged without that
+re-review, and this review covers the merged code.
+
+### 2026-12-10: `/code-review high` of the `torrent-settings` branch
+
+Covered `1112b13` (torrent settings page). Found 9 issues, all fixed. The app tests passed
+afterwards (21, including the real-VPN ones).
+
+| # | Issue | Status |
+|---|---|---|
+| 1 | Unreadable `settings.json` fell back to defaults and dropped VPN profiles, so torrents could run directly from the real IP | Fixed in `33f72bd`, which added VPN mode: unreadable settings count as VPN on, with nothing running and the file left alone. Settings are written atomically |
+| 2 | The ratio limit skipped torrents already over it (limit set before the VPN connected, or over the limit while still downloading at restart) | Fixed in `df2b309`: stopped torrents are recorded in `ratio-limit.json` |
+| 3 | A magnet link still fetching metadata during an engine restart reported success but never showed up | Fixed in `df2b309`: added again to the new session (error if VPN mode is off) |
+| 4 | After a failed engine restart, changing a setting didn't retry; only reopening Clutch did | Fixed in `df2b309`: any torrent setting change retries |
+| 5 | Each click on a number field's arrows (e.g. Maximum peers) restarted the engine | Fixed in `df2b309`: saves 0.8 s after the last change, or on leaving Settings |
+| 6 | A change could be reported as failed when it had been saved | Fixed in `df2b309`: says the settings were saved but the engine had a problem |
+| 7 | Status bar showed "DHT: 0" instead of "off" before the VPN connected | Fixed in `df2b309` |
+| 8 | A hand-edited ratio limit wasn't clamped | Fixed in `df2b309`: kept between 0.1 and 100 |
+| 9 | The download folder field could show a folder that wasn't saved | Fixed in `df2b309`: reverts to the saved one |
+| – | Found along the way: crash at startup with no Downloads folder configured | Fixed in `df2b309`: uses `~/Downloads` |
+
+### 2026-12-09: `/ponytail-review` of `483fa37` (start/stop button)
+
+Stopped partway; no full report was written.
+
+| # | Issue | Status |
+|---|---|---|
+| 1 | Rows are rebuilt every second and focus went back to the row, so a keyboard user on a row's Remove button lost focus within a second | No longer applies: Start, Stop and Remove are now toolbar buttons outside the rebuilt rows |
+| – | First reported as "pausing a torrent in the error state fails" | Not a bug: Stop is disabled for torrents in the error state |
+| – | Whether Start works on a torrent in the error state was left unchecked | Moved to B6 |

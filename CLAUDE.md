@@ -2,6 +2,8 @@
 
 See README.md for what the app is (user-facing) and DEVELOPMENT.md for how it is built, run and tested.
 
+ROADMAP.md is the only issue tracker: bugs, improvements, planned features and review history. Record review findings there, and write a feature's plan there before implementing it.
+
 ## Working with me
 
 - When a dependency or platform can't do what's needed (e.g. a library that can't send DNS or UDP through the proxy), stop and tell me before making systemic changes to work around a small problem: what's missing, the options (newer version, upstream fix, a different library, dropping the feature, a workaround and what it costs to maintain), and which you'd pick. Don't vendor, fork or patch a dependency, or add a layer around one, without asking first.
