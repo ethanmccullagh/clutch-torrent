@@ -371,6 +371,136 @@ tbody tr:focus-visible {
   color: var(--on-surface-muted);
 }
 
+/* ---- Details sidebar (F14): beside the list, which narrows to make room ---- */
+#torrents-view {
+  display: flex;
+  overflow: hidden; /* the list and the sidebar scroll on their own */
+}
+.torrent-list {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-color: var(--on-surface-muted) var(--surface);
+}
+.details {
+  flex: 0 0 360px;
+  overflow-y: auto;
+  scrollbar-color: var(--on-surface-muted) var(--surface);
+  border-left: 1px solid var(--divider);
+  padding: 0.5rem 1rem 1rem;
+}
+.details-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.details-header h2 {
+  flex: 1;
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  font-weight: 500;
+  overflow-wrap: anywhere; /* long names without spaces */
+}
+.details-header .button {
+  color: var(--on-surface-muted);
+}
+.details-message {
+  color: var(--on-surface-muted);
+}
+.details-tabs {
+  display: flex;
+  margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--divider);
+  overflow-x: auto; /* five tabs in 360 px; scrolls if a font makes them wider */
+}
+/* Underlined tabs, unlike the settings page's tinted ones. */
+.details-tabs [role="tab"] {
+  flex-shrink: 0;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.85rem;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.details-tabs [role="tab"][aria-selected="true"] {
+  background: none;
+  border-bottom-color: var(--primary);
+}
+.details-tabs [role="tab"]:focus-visible {
+  outline-offset: -2px; /* inside: the strip clips outside */
+}
+.details [role="tabpanel"] {
+  max-width: none;
+  padding-top: 0.75rem;
+}
+.details dl {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+.details dt {
+  color: var(--on-surface-muted);
+}
+.details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.details .status.error {
+  cursor: default; /* the message is shown, not in a tooltip */
+}
+.details-hash {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.details-hash code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8rem;
+}
+.details-copy.icon-only {
+  flex-shrink: 0;
+  width: 28px; /* smaller than the toolbar's 36px: it sits in a line of text */
+  height: 28px;
+}
+.details-copy svg {
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+}
+.details-none {
+  margin: 0;
+  color: var(--on-surface-muted);
+}
+.details-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.details-list li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.details-list li:last-child {
+  border-bottom: 0;
+}
+.details-item-name {
+  overflow-wrap: anywhere;
+}
+.details-item-info {
+  font-size: 0.8rem;
+  color: var(--on-surface-muted);
+}
+.details-item-info.error {
+  color: var(--error);
+  min-height: 0;
+}
+.details-item-info.tracker.Working {
+  color: var(--success);
+}
+
 /* ---- Settings page ---- */
 /* Fills the window (the app bar is hidden here): no inset or rounding, unlike the torrent list. */
 #settings-view {

@@ -59,7 +59,9 @@ function renderTorrents() {
       // Clicking again unselects.
       const choose = () => {
         selectedId = t.id === selectedId ? null : t.id;
+        detailsOpen = selectedId != null; // selecting opens the details
         renderTorrents();
+        refreshDetails();
       };
       tr.addEventListener("click", choose);
       tr.addEventListener("keydown", (event) => {
@@ -114,6 +116,8 @@ function renderTorrents() {
   }
   if (focusKey) rows.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
   updateToolbar();
+  if (selectedId == null) detailsOpen = false; // unselected or removed
+  $("details").hidden = !detailsOpen;
   $("empty").hidden = torrents.length + pending.length > 0;
   $("empty").textContent = engineError ?? EMPTY_TEXT;
   $("total-peers").textContent = torrents.reduce((sum, t) => sum + t.peers, 0);
@@ -221,6 +225,170 @@ $("remove-torrent").addEventListener("click", async () => {
   refreshTorrents();
 });
 
+// ---- Details sidebar (F14): the selected torrent, read only, refreshed while open ----
+let detailsOpen = false;
+// From the last bridge_status: incoming connections through the forwarded port, or null.
+let incomingConnections = null;
+
+const TRACKER_STATES = {
+  NotContacted: "Not contacted",
+  Updating: "Announcing…",
+  Working: "Working",
+  Error: "Error",
+};
+
+function formatSeconds(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
+}
+
+const percentOf = (done, size) => (size ? `${Math.floor((done / size) * 100)}%` : "–");
+
+function element(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+// Label/value rows; a value may be an element.
+function detailsRows(rows) {
+  const dl = element("dl");
+  for (const [label, value] of rows) {
+    const dd = element("dd");
+    dd.append(value instanceof Node ? value : String(value));
+    dl.append(element("dt", null, label), dd);
+  }
+  return dl;
+}
+
+// A list of items, each a name and lines of info (element or [text, className]), or `none`.
+function detailsList(items, none) {
+  if (!items.length) return [element("p", "details-none", none)];
+  const ul = element("ul", "details-list");
+  for (const { name, info } of items) {
+    const li = element("li");
+    li.append(element("div", "details-item-name", name));
+    for (const [text, className] of info) {
+      li.append(element("div", `details-item-info ${className ?? ""}`, text));
+    }
+    ul.append(li);
+  }
+  return [ul];
+}
+
+function renderDetails(d) {
+  $("details-name").textContent = d.name;
+  $("details-message").hidden = true;
+  $("details-body").hidden = false;
+
+  const status = element("span", `status ${d.status}`, STATUS_LABELS[d.status] ?? d.status);
+  const hash = element("span", "details-hash");
+  // Icon only (Material "content_copy"): the label is the tooltip and aria-label.
+  const copy = element("button", "button text icon-only details-copy");
+  copy.title = "Copy info hash";
+  copy.setAttribute("aria-label", "Copy info hash");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z");
+  svg.append(path);
+  copy.append(svg);
+  copy.addEventListener("click", () =>
+    navigator.clipboard.writeText(d.infoHash).then(
+      () => notify("Info hash copied"),
+      (error) => notify(`Couldn't copy: ${error}`),
+    ),
+  );
+  hash.append(element("code", null, d.infoHash), copy);
+  const general = [
+    ["Status", status],
+    ...(d.error ? [["Error", element("span", "error", d.error)]] : []),
+    ["Folder", element("span", "details-path", d.folder)],
+    ["Info hash", hash],
+    ["Size", d.size ? formatBytes(d.size) : "–"],
+    ["Files", d.files.length || "–"],
+  ];
+  const transfer = [
+    ["Done", d.size ? `${formatBytes(d.done)} (${percentOf(d.done, d.size)})` : "–"],
+    ["Downloaded", `${formatBytes(d.downloaded)} this session`],
+    ["Uploaded", `${formatBytes(d.uploaded)} all time`],
+    ["Ratio", d.ratio == null ? "–" : d.ratio.toFixed(2)],
+    ["Speed", `↓ ${formatBytes(d.down)}/s  ↑ ${formatBytes(d.up)}/s`],
+    ["Time left", d.timeRemaining ?? "–"],
+    ["Per piece", d.pieceTimeMs == null ? "–" : `${(d.pieceTimeMs / 1000).toFixed(1)} s on average`],
+  ];
+  const peers = d.peers
+    ? [
+        ["Connected", d.peers.connected],
+        ["Seen", d.peers.seen],
+        ["Connecting", d.peers.connecting],
+      ]
+    : [["Connected", "– (not running)"]];
+  if (incomingConnections != null) {
+    peers.push(["Incoming", `${incomingConnections} through the forwarded port (all torrents)`]);
+  }
+
+  const trackers = d.trackers.map((t) => {
+    const counts = [
+      TRACKER_STATES[t.state] ?? t.state,
+      `${t.seeds ?? "–"} seeds`,
+      `${t.leeches ?? "–"} leeches`,
+      `${t.completed ?? "–"} completed`,
+    ];
+    if (t.nextAnnounce != null) counts.push(`next in ${formatSeconds(t.nextAnnounce)}`);
+    const info = [[counts.join(" · "), `tracker ${t.state}`]];
+    if (t.message) info.push([t.message, "error"]);
+    return { name: t.url, info };
+  });
+  const files = d.files.map((f) => ({
+    name: f.name,
+    info: [[`${formatBytes(f.size)} · ${percentOf(f.done, f.size)}`]],
+  }));
+
+  // Every tab is refilled every second; keep the scroll position.
+  const scroll = $("details").scrollTop;
+  $("details-general").replaceChildren(detailsRows(general));
+  $("details-transfer").replaceChildren(detailsRows(transfer));
+  $("details-peers").replaceChildren(detailsRows(peers));
+  $("details-trackers").replaceChildren(...detailsList(trackers, "None: peers come from the DHT."));
+  $("details-files").replaceChildren(...detailsList(files, "Not known until the metadata arrives."));
+  $("details-tab-trackers").textContent = `Trackers (${d.trackers.length})`;
+  $("details-tab-files").textContent = `Files (${d.files.length})`;
+  $("details").scrollTop = scroll;
+}
+
+async function refreshDetails() {
+  if (!detailsOpen) return;
+  const id = selectedId;
+  try {
+    const details = await invoke("torrent_details", { id });
+    if (detailsOpen && id === selectedId) renderDetails(details); // not a stale answer
+  } catch (error) {
+    if (!detailsOpen || id !== selectedId) return;
+    $("details-message").textContent = String(error);
+    $("details-message").hidden = false;
+    $("details-body").hidden = true;
+  }
+}
+
+function closeDetails() {
+  detailsOpen = false;
+  $("details").hidden = true;
+  $(`torrent-rows`).querySelector(`[data-focus-key="row-${selectedId}"]`)?.focus();
+}
+$("close-details").addEventListener("click", closeDetails);
+document.addEventListener("keydown", (event) => {
+  // Not while a dialog (which closes itself) or the settings page is open.
+  if (event.key !== "Escape" || !detailsOpen || document.querySelector("dialog[open]")) return;
+  if ($("torrents-view").hidden) return;
+  event.preventDefault();
+  closeDetails();
+});
+
 // ---- Snackbar: messages that outlive a dialog, e.g. an add that failed later ----
 let snackbarTimer;
 function notify(message) {
@@ -285,23 +453,25 @@ $("close-settings").addEventListener("click", () => {
   showSettings(false);
 });
 
-// Tabs (ARIA tabs pattern): click, or Left/Right to move between them.
-const tabs = [...document.querySelectorAll('[role="tab"]')];
+// Tabs (ARIA tabs pattern): click, or the arrow keys to move between them. Each tablist (the
+// settings page, the details sidebar) is its own group.
+const tabsOf = (tab) => [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
 function selectTab(tab) {
-  for (const t of tabs) {
+  for (const t of tabsOf(tab)) {
     const selected = t === tab;
     t.setAttribute("aria-selected", selected);
     t.tabIndex = selected ? 0 : -1;
     $(t.getAttribute("aria-controls")).hidden = !selected;
   }
 }
-for (const tab of tabs) {
+for (const tab of document.querySelectorAll('[role="tab"]')) {
   tab.addEventListener("click", () => selectTab(tab));
   tab.addEventListener("keydown", (event) => {
-    // Vertical tabs: Up/Down (Left/Right too, harmless).
+    // Up/Down for the vertical settings tabs, Left/Right for the sidebar's; either works on both.
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault(); // no page scroll
+    const tabs = tabsOf(tab);
     const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
     selectTab(next);
     next.focus();
@@ -539,6 +709,7 @@ const CONNECTION_LABELS = {
 let shownVpnError = null;
 
 function showStatus(status) {
+  incomingConnections = status.incomingConnections ?? null;
   if (status.vpnError !== shownVpnError) {
     shownVpnError = status.vpnError;
     if (shownVpnError) notify(shownVpnError);
@@ -602,6 +773,7 @@ function every(ms, task) {
 }
 
 refreshTorrents().then(() => every(1000, refreshTorrents));
+every(1000, refreshDetails); // does nothing while the details are closed
 // Port forwarding finishes, retries and changes in the background.
 every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.

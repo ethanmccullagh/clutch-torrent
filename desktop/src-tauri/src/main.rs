@@ -175,6 +175,9 @@ struct Status {
     connection_reason: String,
     /// Nodes in the DHT routing table: 0 until the DHT reaches the network, `None` with DHT off.
     dht_nodes: Option<usize>,
+    /// Connections relayed in through the forwarded port since connecting; `None` without
+    /// port forwarding.
+    incoming_connections: Option<u64>,
 }
 
 /// A live tunnel handshakes every 2 minutes (25 s keepalive); older than this, it's dead.
@@ -260,6 +263,7 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
         .as_ref()
         .and_then(|b| Some(b.mapping.as_ref()?.borrow().clone()));
     let mapping = forwarding.as_ref().and_then(|f| f.as_ref().ok());
+    let incoming_connections = forwarding.as_ref().and(vpn.map(|(_, incoming)| incoming));
     Status {
         running: slot.running.is_some(),
         socks_addr: socks_port(state).map(|port| format!("127.0.0.1:{port}")),
@@ -279,6 +283,7 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
         connection,
         connection_reason,
         dht_nodes,
+        incoming_connections,
     }
 }
 
@@ -762,7 +767,6 @@ async fn list_torrents(
     app: tauri::AppHandle,
     uploads: State<'_, uploads::Uploads>,
 ) -> Result<Vec<TorrentView>, String> {
-    use librqbit::TorrentStatsState as S;
     Ok(session(&app).await?.with_torrents(|torrents| {
         torrents
             .map(|(id, t)| {
@@ -779,13 +783,7 @@ async fn list_torrents(
                     } else {
                         stats.progress_bytes as f64 / stats.total_bytes as f64
                     },
-                    status: match stats.state {
-                        S::Initializing { .. } => "checking",
-                        S::Live if stats.finished => "seeding",
-                        S::Live => "downloading",
-                        S::Paused => "paused",
-                        S::Error => "error",
-                    },
+                    status: status_key(&stats),
                     error: stats.error,
                     down: live.map_or(0, |l| l.download_speed.as_bytes()),
                     up: live.map_or(0, |l| l.upload_speed.as_bytes()),
@@ -798,6 +796,151 @@ async fn list_torrents(
             })
             .collect()
     }))
+}
+
+/// A key of `STATUS_LABELS` in `ui/main.js`.
+fn status_key(stats: &librqbit::TorrentStats) -> &'static str {
+    use librqbit::TorrentStatsState as S;
+    match stats.state {
+        S::Initializing { .. } => "checking",
+        S::Live if stats.finished => "seeding",
+        S::Live => "downloading",
+        S::Paused => "paused",
+        S::Error => "error",
+    }
+}
+
+/// The details sidebar's view of one torrent (F14).
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct TorrentDetails {
+    name: String,
+    status: &'static str,
+    error: Option<String>,
+    folder: String,
+    info_hash: String,
+    /// 0 until the metadata is known.
+    size: u64,
+    done: u64,
+    /// This session, and all time (see `uploads`).
+    downloaded: u64,
+    uploaded: u64,
+    ratio: Option<f64>,
+    /// Bytes per second.
+    down: u64,
+    up: u64,
+    /// While running: e.g. "1h 2m", and milliseconds.
+    time_remaining: Option<String>,
+    piece_time_ms: Option<u128>,
+    /// While running.
+    peers: Option<PeerCounts>,
+    trackers: Vec<TrackerView>,
+    /// Empty until the metadata is known.
+    files: Vec<FileView>,
+}
+
+#[derive(Serialize, Debug)]
+struct PeerCounts {
+    connected: u32,
+    seen: u32,
+    connecting: u32,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct TrackerView {
+    url: String,
+    /// "NotContacted", "Updating", "Working" or "Error".
+    state: librqbit::TrackerState,
+    seeds: Option<u32>,
+    leeches: Option<u32>,
+    completed: Option<u32>,
+    /// The last error, or else a warning.
+    message: Option<String>,
+    /// Seconds from now; `None` if not planned.
+    next_announce: Option<u64>,
+}
+
+#[derive(Serialize, Debug)]
+struct FileView {
+    name: String,
+    size: u64,
+    done: u64,
+}
+
+fn details(t: &librqbit::ManagedTorrent, id: usize, uploaded: u64) -> TorrentDetails {
+    let stats = t.stats();
+    let live = stats.live.as_ref();
+    let files = t
+        .with_metadata(|m| {
+            m.file_infos
+                .iter()
+                .zip(stats.file_progress.iter().chain(std::iter::repeat(&0)))
+                .filter(|(f, _)| !f.attrs.padding)
+                .map(|(f, &done)| FileView {
+                    name: f.relative_filename.to_string_lossy().into_owned(),
+                    size: f.len,
+                    done,
+                })
+                .collect()
+        })
+        .unwrap_or_default(); // a magnet link still fetching metadata
+    TorrentDetails {
+        name: t.name().unwrap_or_else(|| format!("Torrent {id}")),
+        status: status_key(&stats),
+        error: stats.error.clone(),
+        folder: t.output_folder().to_string_lossy().into_owned(),
+        info_hash: t.info_hash().as_string(),
+        size: stats.total_bytes,
+        done: stats.progress_bytes,
+        downloaded: live.map_or(0, |l| l.snapshot.fetched_bytes),
+        uploaded,
+        ratio: uploads::ratio(uploaded, stats.total_bytes),
+        down: live.map_or(0, |l| l.download_speed.as_bytes()),
+        up: live.map_or(0, |l| l.upload_speed.as_bytes()),
+        time_remaining: live.and_then(|l| Some(l.time_remaining.as_ref()?.to_string())),
+        piece_time_ms: live.and_then(|l| Some(l.average_piece_download_time?.as_millis())),
+        peers: live.map(|l| {
+            let p = &l.snapshot.peer_stats;
+            PeerCounts {
+                connected: p.live,
+                seen: p.seen,
+                connecting: p.connecting,
+            }
+        }),
+        trackers: t
+            .trackers()
+            .into_iter()
+            .map(|tr| TrackerView {
+                url: tr.url,
+                state: tr.state,
+                seeds: tr.seeders,
+                leeches: tr.leechers,
+                completed: tr.downloaded,
+                message: tr.last_error.or(tr.warning),
+                next_announce: tr.next_announce.map(|at| {
+                    at.duration_since(std::time::SystemTime::now())
+                        .map_or(0, |d| d.as_secs())
+                }),
+            })
+            .collect(),
+        files,
+    }
+}
+
+/// The details sidebar for torrent `id` (F14).
+#[tauri::command]
+async fn torrent_details(
+    app: tauri::AppHandle,
+    uploads: State<'_, uploads::Uploads>,
+    id: usize,
+) -> Result<TorrentDetails, String> {
+    let torrent = session(&app)
+        .await?
+        .get(id.into())
+        .ok_or("that torrent was removed")?;
+    let uploaded = uploads.total(&torrent.info_hash().as_string());
+    Ok(details(&torrent, id, uploaded))
 }
 
 /// Stop (pause) or start torrents from the toolbar.
@@ -975,6 +1118,7 @@ fn main() {
             delete_profile,
             add_torrent,
             list_torrents,
+            torrent_details,
             remove_torrent,
             set_paused
         ])
@@ -985,6 +1129,47 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F14: the details of a torrent with two files, in a session behind a refusing proxy (no
+    /// tunnel needed): everything known is filled in, and the files are listed.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn torrent_details_are_filled() {
+        let refuser = bind_socks(0).await.unwrap();
+        let proxy_port = refuser.local_addr().unwrap().port();
+        let _refusing = tokio::spawn(refuse_connections(refuser));
+        let dir = std::env::temp_dir().join("clutch-test-details");
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = torrents::Engine::new(dir.clone(), None, TorrentSettings::default());
+        let route = torrents::Route::Vpn {
+            proxy_port,
+            forwarded_port: None,
+        };
+        engine.run(route).await.unwrap();
+        let session = engine.session().await.unwrap();
+        let two_files = b"d8:announce22:http://127.0.0.1:9/ann4:infod5:filesld6:lengthi5e4:pathl5:a.txteed6:lengthi7e4:pathl5:b.txteee4:name4:pair12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        let torrent = torrents::add(
+            &session,
+            librqbit::AddTorrent::from_bytes(two_files.as_slice()),
+            false,
+        )
+        .await
+        .unwrap();
+        torrent.wait_until_initialized().await.unwrap();
+
+        let d = details(&torrent, 7, 3);
+        assert_eq!(d.name, "pair");
+        assert_eq!(d.status, "paused");
+        assert_eq!(d.folder, dir.join("pair").to_string_lossy());
+        assert_eq!(d.info_hash.len(), 40);
+        assert_eq!((d.size, d.uploaded), (12, 3));
+        assert_eq!(d.ratio, uploads::ratio(3, 12));
+        assert!(d.peers.is_none(), "peers while paused");
+        let files: Vec<_> = d.files.iter().map(|f| (f.name.as_str(), f.size)).collect();
+        assert_eq!(files, [("a.txt", 5), ("b.txt", 7)]);
+        let urls: Vec<_> = d.trackers.iter().map(|t| t.url.as_str()).collect();
+        assert_eq!(urls, ["http://127.0.0.1:9/ann"]);
+        engine.stop().await;
+    }
 
     /// B2, B3: a save replaces the file whole, readable only by the user, even over a file with
     /// wider permissions or a leftover from a crash, and leaves nothing beside it.

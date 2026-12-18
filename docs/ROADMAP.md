@@ -48,7 +48,7 @@ Priorities are a first guess, for you to reorder.
 |---|---|---|---|---|---|
 | F1 | High | Reconnect the VPN automatically after the bridge fails or the handshake goes stale, with backoff | Today a failure stops every torrent until the user reconnects in Settings | M | Idea |
 | F2 | High | Remove a torrent and delete its files, with a confirmation | Remove keeps the files, and there is no way to delete them from Clutch | S | Idea |
-| F3 | High | Torrent details panel: files (choose which to download, priority), peers, trackers | No way to see or control what a torrent is doing | L | Idea |
+| F3 | High | Torrent details controls: choose which files to download, file priority, per-peer list (builds on F14's panel) | No way to control what a torrent downloads | L | Idea |
 | F4 | Medium | Select several torrents, sort by any column, filter and search | Clumsy with many torrents (one selection, no sorting) | M | Idea |
 | F5 | Medium | Open `magnet:` links and `.torrent` files from the OS (URL scheme, file association), and drag and drop onto the window | Adding is copy and paste only | M | Idea |
 | F6 | Medium | System tray: close to tray, start on login | Closing the window stops seeding | M | Idea |
@@ -58,11 +58,48 @@ Priorities are a first guess, for you to reorder.
 | F10 | Low | WireGuard endpoints given as hostnames | Configs with `Endpoint = host:port` are refused at import | S | Idea |
 | F11 | Low | Check port forwarding with other providers that offer NAT-PMP, and update the README's table | The NAT-PMP code is generic, but only Proton has been tried | S | Idea |
 | F12 | Low | Speed schedule (alternative limits at set times) | Common in other clients | M | Idea |
+| F14 | High | Details sidebar for the selected torrent (read only): status, transfer, trackers, peers, files | The list shows one line per torrent; errors, tracker problems and where files go can't be seen | M | In progress: built on branch `bug-1` (not committed); manual checks left |
 | F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
 
 ## Feature plans
 
-None yet. Copy this template when a feature moves to Planned:
+### F14: Details sidebar for the selected torrent
+
+- **The user sees:** selecting a torrent opens a panel on the right of the list (the list
+  narrows); closing it (× button or Escape) or removing the torrent hides it. Read only,
+  refreshed every second while open. One tab per section (arrow keys move between them; the
+  chosen tab stays chosen when another torrent is selected; Trackers and Files show counts):
+  - **General:** name, status (with the full error text if in error), save folder, info hash
+    (with a Copy button), size, number of files.
+  - **Transfer:** done (bytes and %), downloaded this session, uploaded all time, ratio, down and
+    up speed, time remaining, average time per piece.
+  - **Peers:** connected, seen, connecting, and incoming connections through the forwarded
+    port (whole app, from the bridge; only with port forwarding).
+  - **Trackers:** one row each: address, state, seeds / leeches / completed, last error or
+    warning, next announce.
+  - **Files:** name, size and progress of each file (no selection or priority: that's F3).
+  - Nothing selected, or a torrent still fetching metadata: the panel says what's missing
+    instead of showing empty fields.
+- **Changes:**
+  - `main.rs`: new command `torrent_details(id)` returning one struct with the above, built
+    from `ManagedTorrent::stats()`, `trackers()`, `output_folder()`, `info_hash()` and
+    `with_metadata` (file names and sizes). `list_torrents` stays as it is. (Built: `Status`
+    also gained `incomingConnections`, which the panel reads, instead of a second bridge lock.)
+  - `desktop/ui/index.html`, `main.js`, `styles.css`: an `<aside>` beside the table in
+    `torrents-view`; filled by a `renderDetails` polled with `every(1000, …)` only while open;
+    `selectedId` opens it, and the existing removal path closes it. CSS variables only, no
+    inline styles (CSP). Keyboard: Escape closes, focus returns to the selected row.
+- **Stays the same:** VPN mode, the kill switch and routes (read only; no new network
+  traffic). Toolbar actions, row selection and column resizing. No new dependencies.
+- **Tests:** a Rust test for `torrent_details` on a torrent added to a session behind the
+  refuser (like `settings_apply_to_the_engine`, no tunnel): fields filled, files listed, unknown
+  id is an error. The panel itself is checked by hand (added to Manual checks): open, close,
+  Escape, remove while open, light and dark themes, narrow window.
+- **Open questions:**
+  - Panel width: fixed (about 360 px), or resizable like the columns? Plan: fixed.
+  - Should the panel stay open (empty) when the selection is cleared, or close? Plan: close.
+
+Copy this template when a feature moves to Planned:
 
 ```markdown
 ### F<n>: <name>
@@ -84,6 +121,7 @@ Things no test covers, to try in the running app. Carried over from the 2026-12-
 - [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
 - [ ] B6: Start a torrent in the error state.
+- [ ] F14: select a torrent: the details open beside the list and refresh every second. Close with × and with Escape (focus goes back to the row); switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a narrow window (the list scrolls sideways, the panel stays 360 px); Copy puts the info hash on the clipboard.
 
 ## Closed
 

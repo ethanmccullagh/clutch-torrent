@@ -168,7 +168,7 @@ pub async fn track(
 }
 
 /// Empty if there is no file yet, or (said in the log) if it can't be read.
-fn load<T: serde::de::DeserializeOwned>(path: &PathBuf) -> HashMap<String, T> {
+fn load<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> HashMap<String, T> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return HashMap::new(),
@@ -184,7 +184,7 @@ fn load<T: serde::de::DeserializeOwned>(path: &PathBuf) -> HashMap<String, T> {
 }
 
 fn save(
-    path: &PathBuf,
+    path: &std::path::Path,
     per_torrent: &HashMap<String, impl serde::Serialize>,
 ) -> Result<(), String> {
     let text = serde_json::to_string(per_torrent).expect("a map of numbers serializes");
