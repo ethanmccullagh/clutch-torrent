@@ -588,10 +588,22 @@ $("connection-form").addEventListener("submit", (event) => {
 });
 $("stop").addEventListener("click", () => callBridge("stop_bridge"));
 
-refreshTorrents();
-setInterval(refreshTorrents, 1000);
+// Run `task` `ms` after the last run finished, so calls held up by a connect or an engine
+// restart don't pile up and then all return at once.
+function every(ms, task) {
+  setTimeout(async () => {
+    try {
+      await task();
+    } catch (error) {
+      console.error(error); // the next run tries again
+    }
+    every(ms, task);
+  }, ms);
+}
+
+refreshTorrents().then(() => every(1000, refreshTorrents));
 // Port forwarding finishes, retries and changes in the background.
-setInterval(() => invoke("bridge_status").then(showStatus), 2000);
+every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.
 invoke("get_settings").then((settings) => {
   showProfiles(settings, settings.activeProfile);

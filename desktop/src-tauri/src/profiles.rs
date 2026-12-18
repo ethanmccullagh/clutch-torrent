@@ -191,15 +191,8 @@ fn write_keys(path: &Path, keys: &HashMap<String, String>) -> Result<(), String>
             _ => Ok(()),
         };
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(err)?;
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600); // only for new files
     let text = serde_json::to_string_pretty(keys).expect("a string map serializes");
-    std::io::Write::write_all(&mut options.open(path).map_err(err)?, text.as_bytes()).map_err(err)
+    crate::write_atomically(path, &text).map_err(err)
 }
 
 #[cfg(test)]

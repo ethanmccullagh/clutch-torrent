@@ -26,10 +26,7 @@ struct Inner {
 
 impl Uploads {
     pub fn load(path: PathBuf) -> Self {
-        let totals = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let totals = load(&path);
         Self {
             path,
             inner: Mutex::new(Inner {
@@ -99,10 +96,7 @@ pub struct RatioLimit {
 
 impl RatioLimit {
     pub fn load(path: PathBuf) -> Self {
-        let done = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let done = load(&path);
         Self {
             path,
             done,
@@ -173,16 +167,29 @@ pub async fn track(
     limiter.save();
 }
 
+/// Empty if there is no file yet, or (said in the log) if it can't be read.
+fn load<T: serde::de::DeserializeOwned>(path: &PathBuf) -> HashMap<String, T> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return HashMap::new(),
+        Err(e) => {
+            eprintln!("couldn't read {}, starting empty: {e}", path.display());
+            return HashMap::new();
+        }
+    };
+    serde_json::from_str(&text).unwrap_or_else(|e| {
+        eprintln!("couldn't parse {}, starting empty: {e}", path.display());
+        HashMap::new()
+    })
+}
+
 fn save(
     path: &PathBuf,
     per_torrent: &HashMap<String, impl serde::Serialize>,
 ) -> Result<(), String> {
-    let err = |e: std::io::Error| format!("couldn't save {}: {e}", path.display());
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(err)?;
-    }
     let text = serde_json::to_string(per_torrent).expect("a map of numbers serializes");
-    std::fs::write(path, text).map_err(err)
+    crate::write_atomically(path, &text)
+        .map_err(|e| format!("couldn't save {}: {e}", path.display()))
 }
 
 #[cfg(test)]

@@ -585,14 +585,22 @@ mod tests {
         let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = other.local_addr().unwrap().port();
         let listening = engine.listening();
-        assert_eq!(*listening.borrow(), None, "listening without a forwarded port");
+        assert_eq!(
+            *listening.borrow(),
+            None,
+            "listening without a forwarded port"
+        );
 
         engine.run(vpn(Some(port))).await.unwrap();
         let session = engine.session().await.unwrap();
         assert_eq!(session.announce_port(), Some(port));
         let own = session.listen_addr().expect("no listener").port();
         assert_ne!(own, port);
-        assert_eq!(*listening.borrow(), Some(own), "the bridge isn't told the session's port");
+        assert_eq!(
+            *listening.borrow(),
+            Some(own),
+            "the bridge isn't told the session's port"
+        );
         tokio::net::TcpStream::connect(("127.0.0.1", own))
             .await
             .expect("the restarted session isn't listening");

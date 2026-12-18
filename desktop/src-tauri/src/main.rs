@@ -81,15 +81,8 @@ impl Settings {
     }
 
     fn save(&self, path: &PathBuf) -> Result<(), String> {
-        let error = |e: std::io::Error| format!("couldn't save settings: {e}");
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(error)?;
-        }
-        // Written beside it, then swapped in: a crash can't leave half a file.
-        let new = path.with_extension("json.new");
-        std::fs::write(&new, text).map_err(error)?;
-        std::fs::rename(&new, path).map_err(error)
+        write_atomically(path, &text).map_err(|e| format!("couldn't save settings: {e}"))
     }
 
     /// Load, change and save, one change at a time: without the lock, two overlapping changes
@@ -102,6 +95,24 @@ impl Settings {
         settings.save(path)?;
         Ok(settings)
     }
+}
+
+/// Write `text` to the file at `path`, readable only by the user: written beside it, then
+/// swapped in, so a crash or a full disk can't leave half a file.
+fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let new = path.with_extension("new");
+    let _ = std::fs::remove_file(&new); // left by a crash; mode below only applies to new files
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&new)?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)
 }
 
 struct AppState {
@@ -308,12 +319,10 @@ async fn connect(
     let listener = socks.clone();
     let forward_to = port_forwarding.then(|| app.state::<torrents::Engine>().listening());
     let started =
-        tauri::async_runtime::spawn(
-            async move { Bridge::start(conf, forward_to, listener).await },
-        )
-        .await
-        .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
-        .and_then(|r| r.map_err(|e| format!("{e:#}")));
+        tauri::async_runtime::spawn(async move { Bridge::start(conf, forward_to, listener).await })
+            .await
+            .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
+            .and_then(|r| r.map_err(|e| format!("{e:#}")));
     match started {
         Ok(bridge) => {
             let mapping = bridge.mapping.clone();
@@ -919,13 +928,24 @@ fn main() {
             });
             let socks_ok = socks.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
-            // Connect with the last profile that worked. The lock is taken here, before any
-            // command can run, so the page's first bridge_status waits for the result.
-            if let (true, Some(profile_id)) = (socks_ok, settings.active_profile) {
-                let mut slot = bridge
-                    .clone()
-                    .try_lock_owned()
-                    .expect("nothing else holds it yet");
+            // Connect with the last profile that worked. The lock is taken before AppState is
+            // managed, so no command holds it yet, and the page's first bridge_status waits for
+            // the result.
+            let auto_connect = settings
+                .active_profile
+                .filter(|_| socks_ok)
+                .map(|id| (id, bridge.clone().try_lock_owned().expect("nothing holds it yet")));
+            // Before the auto-connect task, which uses it (B4).
+            app.manage(AppState {
+                settings_path,
+                download_dir,
+                keys_path,
+                socks,
+                vpn_mode,
+                settings_error,
+                bridge,
+            });
+            if let Some((profile_id, mut slot)) = auto_connect {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let result =
@@ -938,15 +958,6 @@ fn main() {
                     }
                 });
             }
-            app.manage(AppState {
-                settings_path,
-                download_dir,
-                keys_path,
-                socks,
-                vpn_mode,
-                settings_error,
-                bridge,
-            });
             tauri::async_runtime::spawn(watch_bridge(app.handle().clone()));
             Ok(())
         })
@@ -974,6 +985,31 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B2, B3: a save replaces the file whole, readable only by the user, even over a file with
+    /// wider permissions or a leftover from a crash, and leaves nothing beside it.
+    #[test]
+    fn write_atomically_replaces_the_file() {
+        let dir = std::env::temp_dir().join("clutch-test-atomic");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("keys.json");
+        write_atomically(&path, "old").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::write(dir.join("keys.new"), "half a file").unwrap();
+            write_atomically(&path, "new").unwrap();
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(files, ["keys.json"]);
+    }
 
     #[test]
     fn settings_round_trip_and_old_files_load() {

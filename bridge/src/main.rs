@@ -42,9 +42,15 @@ async fn main() {
     if let Some(mut mapping) = bridge.mapping.clone() {
         tokio::spawn(async move {
             loop {
-                let port = mapping.borrow_and_update().as_ref().ok().map(|m| m.tcp_port);
+                let port = mapping
+                    .borrow_and_update()
+                    .as_ref()
+                    .ok()
+                    .map(|m| m.tcp_port);
                 if let Some(port) = port.filter(|p| Some(*p) != *forward_to.borrow()) {
-                    println!("The client must listen on 127.0.0.1:{port} and announce port {port}.");
+                    println!(
+                        "The client must listen on 127.0.0.1:{port} and announce port {port}."
+                    );
                     forward_to.send_replace(Some(port));
                 }
                 if mapping.changed().await.is_err() {
