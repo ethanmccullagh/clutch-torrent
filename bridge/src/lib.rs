@@ -51,7 +51,7 @@ pub struct Bridge {
     tasks: JoinSet<&'static str>,
     tunnel_tasks: Vec<AbortHandle>,
     /// The port mapping (or why there is none yet), if forwarding was requested; follows every
-    /// change. The torrent client must listen on 127.0.0.1:<tcp_port> and announce that port.
+    /// change. The torrent client must announce `tcp_port`.
     pub mapping: Option<watch::Receiver<Forwarding>>,
     tunn: Arc<Mutex<boringtun::noise::Tunn>>,
     incoming: Arc<AtomicU64>,
@@ -59,13 +59,16 @@ pub struct Bridge {
 
 impl Bridge {
     /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
-    /// `bind_socks`). Errors a user can fix are returned; port forwarding problems are in
-    /// `mapping` instead, as it keeps retrying. A malformed config still panics.
+    /// `bind_socks`). With `forward_to`, forwards a port: incoming TCP goes to the port on
+    /// 127.0.0.1 it holds (closed while `None`), so set it only while the torrent client listens
+    /// there. Errors a user can fix are returned; port forwarding problems are in `mapping`
+    /// instead, as it keeps retrying. A malformed config still panics.
     pub async fn start(
         conf: Ini,
-        port_forwarding: bool,
+        forward_to: Option<watch::Receiver<Option<u16>>>,
         socks: Arc<TcpListener>,
     ) -> Result<Bridge> {
+        let port_forwarding = forward_to.is_some();
         let (vpn_sender, vpn_receiver) = mpsc::unbounded_channel::<Vec<u8>>();
         let (device_sender, device_receiver) = mpsc::channel::<Vec<u8>>(100);
         let (control_sender, control_receiver) = mpsc::channel::<ProxyMessage>(100);
@@ -92,8 +95,12 @@ impl Bridge {
             engine::run_engine(conf, device_receiver, vpn_sender, control_receiver).await;
             "engine"
         });
-        bridge.mapping = port_forwarding.then(|| {
-            port_forward::start_port_forward(control_sender.clone(), bridge.incoming.clone())
+        bridge.mapping = forward_to.map(|forward_to| {
+            port_forward::start_port_forward(
+                control_sender.clone(),
+                bridge.incoming.clone(),
+                forward_to,
+            )
         });
         let inbound_port = port_forwarding.then_some(port_forward::TUNNEL_PORT);
         bridge.tasks.spawn(async move {
@@ -173,7 +180,7 @@ mod socks_port_tests {
         .unwrap();
         for part in 0..2 {
             let socks = bind_socks(0).await.unwrap();
-            let mut bridge = Bridge::start(conf.clone(), false, socks).await.unwrap();
+            let mut bridge = Bridge::start(conf.clone(), None, socks).await.unwrap();
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(bridge.failed(), None);
             match part {

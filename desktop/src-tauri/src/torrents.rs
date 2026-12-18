@@ -7,10 +7,11 @@
 //! `vendor/rqbit` (PR #747): librqbit from crates.io would send UDP trackers and the DHT from the
 //! real IP. The `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
 //!
-//! Incoming peers through the VPN: with port forwarding, the bridge relays connections to
-//! Proton's public port to 127.0.0.1:<that port>, where the session listens (TCP only) and which
-//! it announces. librqbit fixes the announced port when the session starts, so a new port
-//! restarts the session (`Engine::run`). Off through the VPN, since they'd use the real IP or
+//! Incoming peers through the VPN: with port forwarding, the session listens on a free port on
+//! 127.0.0.1 (TCP only) and announces Proton's public port; the bridge relays incoming
+//! connections to the listening port while `Engine::listening` holds it, and nowhere otherwise.
+//! librqbit fixes the announced port when the session starts, so a new port restarts the
+//! session (`Engine::run`). Off through the VPN, since they'd use the real IP or
 //! only reach the local network: local service discovery, uTP and UPnP.
 
 use anyhow::Context;
@@ -35,8 +36,8 @@ pub enum Route {
     /// VPN mode off: like plain rqbit, from the real IP.
     Direct,
     /// Through the bridge's SOCKS5 proxy on 127.0.0.1:`proxy_port`, which the app must hold for
-    /// as long as the session lives (see `native::refuse_connections`). `forwarded_port`: listen
-    /// on 127.0.0.1:<port> and announce it.
+    /// as long as the session lives (see `native::refuse_connections`). `forwarded_port`: the
+    /// public port to announce; the session then listens on a free port on 127.0.0.1.
     Vpn {
         proxy_port: u16,
         forwarded_port: Option<u16>,
@@ -132,6 +133,8 @@ pub struct Engine {
     saved_dir: Option<PathBuf>,
     /// Also for the next session. Only changed while `current` is locked.
     settings: std::sync::Mutex<TorrentSettings>,
+    /// The port on 127.0.0.1 a VPN session listens on for forwarded peers, while it runs.
+    listening: tokio::sync::watch::Sender<Option<u16>>,
 }
 
 impl Engine {
@@ -146,7 +149,13 @@ impl Engine {
             download_dir,
             saved_dir,
             settings: std::sync::Mutex::new(settings),
+            listening: tokio::sync::watch::Sender::new(None),
         }
+    }
+
+    /// Where the bridge may relay forwarded peers (`native::Bridge::start`'s `forward_to`).
+    pub fn listening(&self) -> tokio::sync::watch::Receiver<Option<u16>> {
+        self.listening.subscribe()
     }
 
     /// Use `new` settings, now and for later sessions. Speed limits change in the running
@@ -177,6 +186,7 @@ impl Engine {
     /// Stop the session, if running: no torrent traffic until the next `run`.
     pub async fn stop(&self) {
         let mut current = self.current.lock().await;
+        self.listening.send_replace(None);
         if let Some((_, Some(session))) = current.take() {
             session.stop().await;
         }
@@ -199,8 +209,7 @@ impl Engine {
 
     /// Run the session on `route`: starts it, or restarts it if it runs on another route. The
     /// old session is stopped first, so a direct one never runs alongside a VPN one. Torrents
-    /// resume where they were (stopping doesn't save them as paused). If the forwarded port
-    /// can't be bound, the session runs without a listener and the error is returned.
+    /// resume where they were (stopping doesn't save them as paused).
     pub async fn run(&self, route: Route) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         if current
@@ -218,6 +227,7 @@ impl Engine {
         current: &mut Option<(Route, Option<Arc<Session>>)>,
         route: Route,
     ) -> anyhow::Result<()> {
+        self.listening.send_replace(None);
         if let Some((_, Some(old))) = current.replace((route, None)) {
             old.stop().await;
         }
@@ -231,24 +241,16 @@ impl Engine {
                 session_options(self.saved_dir.clone(), route, &settings),
             )
         };
-        match (open(route).await, route) {
-            (Ok(session), _) => *current = Some((route, Some(session))),
-            (
-                Err(e),
-                Route::Vpn {
-                    proxy_port,
-                    forwarded_port: Some(port),
-                },
-            ) => {
-                let fallback = Route::Vpn {
-                    proxy_port,
-                    forwarded_port: None,
-                };
-                *current = Some((fallback, Some(open(fallback).await?)));
-                return Err(e.context(format!("can't listen for peers on 127.0.0.1:{port}")));
-            }
-            (Err(e), _) => return Err(e),
+        let session = open(route).await?;
+        if let Route::Vpn {
+            forwarded_port: Some(_),
+            ..
+        } = route
+        {
+            self.listening
+                .send_replace(session.listen_addr().map(|a| a.port()));
         }
+        *current = Some((route, Some(session)));
         Ok(())
     }
 }
@@ -346,14 +348,14 @@ fn session_options(
         bind_device_name: None,
         // Local service discovery: multicast on the local network, so off.
         disable_local_service_discovery: true,
-        // Incoming peers, only with port forwarding: the bridge relays them to this port on
-        // 127.0.0.1. Loopback only (never the real IP), TCP only (incoming UDP isn't relayed to
-        // the listener), and UPnP off (it would open a port on the real router).
+        // Incoming peers, only with port forwarding: the bridge relays them to this listener
+        // (`Engine::listening`). A free port, so no other program can hold it; loopback only
+        // (never the real IP), TCP only (incoming UDP isn't relayed to the listener), and UPnP
+        // off (it would open a port on the real router).
         listen: forwarded_port.map(|port| ListenerOptions {
             mode: ListenerMode::TcpOnly,
-            listen_addr: ([127, 0, 0, 1], port).into(),
+            listen_addr: ([127, 0, 0, 1], 0).into(),
             enable_upnp_port_forwarding: false,
-            // librqbit doesn't announce a loopback listener's port unless told to.
             announce_port: Some(port),
             ipv4_only: true,
             ..Default::default()
@@ -417,7 +419,7 @@ mod tests {
         let proxy_port = socks.local_addr().unwrap().port();
         let conf = ini::Ini::load_from_file(&config).unwrap();
         let endpoint = conf["Peer"]["Endpoint"].to_string();
-        let bridge = native::Bridge::start(conf, false, socks).await.unwrap();
+        let bridge = native::Bridge::start(conf, None, socks).await.unwrap();
 
         let base = "https://releases.ubuntu.com/24.04/";
         let curl = |url: &str| {
@@ -544,8 +546,9 @@ mod tests {
 
     /// The engine's lifecycle: nothing runs until started; switching from direct to the VPN
     /// stops the direct session first; a new forwarded port restarts the session, which then
-    /// listens on 127.0.0.1:<port>, announces it, and still has its torrents, not paused; the
-    /// same route again changes nothing.
+    /// announces it, listens on a port of its own (even with the forwarded one taken by another
+    /// program: B1) that it tells the bridge, and still has its torrents, not paused; the same
+    /// route again changes nothing; stopping tells the bridge nothing listens.
     #[tokio::test(flavor = "multi_thread")]
     async fn engine_routes_and_restarts() {
         let (_guard, env) = env().await;
@@ -578,16 +581,19 @@ mod tests {
         )
         .await
         .unwrap();
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        // Another program holds the public port on 127.0.0.1.
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        let listening = engine.listening();
+        assert_eq!(*listening.borrow(), None, "listening without a forwarded port");
 
         engine.run(vpn(Some(port))).await.unwrap();
         let session = engine.session().await.unwrap();
         assert_eq!(session.announce_port(), Some(port));
-        tokio::net::TcpStream::connect(("127.0.0.1", port))
+        let own = session.listen_addr().expect("no listener").port();
+        assert_ne!(own, port);
+        assert_eq!(*listening.borrow(), Some(own), "the bridge isn't told the session's port");
+        tokio::net::TcpStream::connect(("127.0.0.1", own))
             .await
             .expect("the restarted session isn't listening");
         let paused = session.with_torrents(|t| t.map(|(_, t)| t.is_paused()).collect::<Vec<_>>());
@@ -609,10 +615,12 @@ mod tests {
         engine.run(vpn(Some(port))).await.unwrap();
         let session = engine.session().await.unwrap();
         assert_eq!(session.announce_port(), Some(port));
-        tokio::net::TcpStream::connect(("127.0.0.1", port))
+        let own = *engine.listening().borrow();
+        tokio::net::TcpStream::connect(("127.0.0.1", own.expect("not listening")))
             .await
             .expect("a session started with a port isn't listening");
-        session.stop().await;
+        engine.stop().await;
+        assert_eq!(*engine.listening().borrow(), None, "listening after stop");
     }
 
     /// An engine that failed to start tries again when a setting changes.

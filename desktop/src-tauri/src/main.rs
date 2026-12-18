@@ -306,9 +306,10 @@ async fn connect(
     }
     // A malformed config panics in the bridge; in its own task that becomes an error, not a crash.
     let listener = socks.clone();
+    let forward_to = port_forwarding.then(|| app.state::<torrents::Engine>().listening());
     let started =
         tauri::async_runtime::spawn(
-            async move { Bridge::start(conf, port_forwarding, listener).await },
+            async move { Bridge::start(conf, forward_to, listener).await },
         )
         .await
         .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())

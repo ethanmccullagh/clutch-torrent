@@ -1,6 +1,7 @@
 /target/
 output.log
 cachy3-CA-1208.conf
+wg-test.conf
 /wireshark*/
 
 # Written by AppImage builds with UPDATE_INFORMATION set

@@ -115,7 +115,7 @@ flowchart LR
     peer["Peer"] -- "public port" --> server["Proton server"]
     server -- "port 46881" --> engine["Engine"]
     engine -- "TCP" --> listen["Listening socket"]
-    listen -- "127.0.0.1:public port" --> client["Torrent client"]
+    listen -- "client's port" --> client["Torrent client"]
     engine -- "UDP" --> assoc["First UDP association"]
     assoc --> client
 ```
@@ -124,7 +124,9 @@ flowchart LR
   tunnel, for internal port 46881 (`TUNNEL_PORT`). Proton picks the public port: the same one
   while the mapping is renewed (at half its lifetime), often a new one after it lapses.
 - **TCP:** the engine keeps 8 sockets listening on 46881. Each connection it accepts is
-  relayed to `127.0.0.1:<public port>`, where the client must listen.
+  relayed to the port on 127.0.0.1 where the caller says the client listens, and closed while
+  it says none. Clutch's session listens on a free port and announces the public one; with the
+  CLI, the client listens on the public port.
 - **UDP:** the first UDP association binds its engine socket to 46881, so unsolicited packets
   (DHT, uTP) reach the client through that association's relay. Later associations use any
   free port.

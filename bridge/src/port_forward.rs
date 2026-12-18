@@ -1,6 +1,6 @@
 //! Incoming connections: asks the VPN server for a port with NAT-PMP (what `natpmpc` does),
-//! keeps the mapping alive, and forwards incoming TCP connections to 127.0.0.1:<public port>,
-//! where the torrent client listens. Incoming UDP is delivered through the SOCKS5 UDP association
+//! keeps the mapping alive, and forwards incoming TCP connections to the port on 127.0.0.1 the
+//! caller says its torrent client listens on, if any. Incoming UDP is delivered through the SOCKS5 UDP association
 //! bound to `TUNNEL_PORT` (see `socks5.rs`).
 //!
 //! The server picks the public port (Proton: one per key, kept across reconnects) and sends
@@ -43,19 +43,21 @@ pub type Forwarding = Result<Mapping, String>;
 const BACKOFF_SECS: [u64; 6] = [1, 2, 4, 8, 15, 30];
 
 /// Ask the VPN server for a port (TCP and UDP) and forward incoming TCP connections to
-/// 127.0.0.1:<public TCP port>, in the background until the engine stops. Never fails: the
-/// returned state is an error until the server grants a port, and follows every change.
-/// `incoming` counts the connections handed to the client: proof that peers can reach it.
+/// 127.0.0.1:<`forward_to`>, in the background until the engine stops; while `forward_to` is
+/// `None` they are closed. Never fails: the returned state is an error until the server grants a
+/// port, and follows every change. `incoming` counts the connections handed to the client: proof
+/// that peers can reach it.
 pub fn start_port_forward(
     proxy_tx: mpsc::Sender<ProxyMessage>,
     incoming: Arc<AtomicU64>,
+    forward_to: watch::Receiver<Option<u16>>,
 ) -> watch::Receiver<Forwarding> {
     let (state_tx, state) = watch::channel(Err("asking the VPN server for a port".to_string()));
     tokio::spawn(keep_mapping(proxy_tx.clone(), state_tx));
     for _ in 0..LISTENERS {
         tokio::spawn(accept_loop(
             proxy_tx.clone(),
-            state.clone(),
+            forward_to.clone(),
             incoming.clone(),
         ));
     }
@@ -87,11 +89,7 @@ async fn keep_mapping(proxy_tx: mpsc::Sender<ProxyMessage>, state: watch::Sender
                     };
                     let changed = !current.as_ref().is_ok_and(same);
                     if changed {
-                        println!(
-                            "Port mapping: {mapping}. The client must listen on 127.0.0.1:{0} \
-                             and announce port {0}.",
-                            mapping.tcp_port
-                        );
+                        println!("Port mapping: {mapping}");
                     }
                     *current = Ok(mapping);
                     changed
@@ -132,10 +130,10 @@ impl std::fmt::Display for Mapping {
 }
 
 /// Keep one listening socket on `TUNNEL_PORT`; forward each accepted connection to the client
-/// on 127.0.0.1:<public TCP port>.
+/// on 127.0.0.1:<`forward_to`>.
 async fn accept_loop(
     proxy_tx: mpsc::Sender<ProxyMessage>,
-    state: watch::Receiver<Forwarding>,
+    forward_to: watch::Receiver<Option<u16>>,
     incoming: Arc<AtomicU64>,
 ) {
     loop {
@@ -162,8 +160,9 @@ async fn accept_loop(
             }
             Err(_) => return, // engine stopped
         };
-        let Some(port) = state.borrow().as_ref().ok().map(|m| m.tcp_port) else {
-            continue; // the mapping lapsed; dropping read_rx closes the connection
+        // Never a port the client doesn't hold: whatever else listens there would get the peer.
+        let Some(port) = *forward_to.borrow() else {
+            continue; // the client isn't listening; dropping read_rx closes the connection
         };
         let proxy_tx = proxy_tx.clone();
         let incoming = incoming.clone();

@@ -42,8 +42,7 @@ fn load_config() -> Ini {
     Ini::load_from_file(path).expect("Failed to load WG config for testing")
 }
 
-/// The shared SOCKS5 server's port-forwarded port: its first UDP association binds it. The
-/// port-forwarding test also forwards incoming TCP to 127.0.0.1 on this port.
+/// The shared SOCKS5 server's port-forwarded port: its first UDP association binds it.
 const INBOUND_PORT: u16 = crate::port_forward::TUNNEL_PORT;
 
 /// The shared tunnel, engine and SOCKS5 server.
