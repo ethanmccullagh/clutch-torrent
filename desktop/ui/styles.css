@@ -69,7 +69,7 @@
 html,
 body {
   height: 100%;
-  /* The window never scrolls or bounces: only the torrent list, the details sidebar and the
+  /* The window never scrolls or bounces: only the torrent list, the details panel and the
      settings page do, inside it. */
   overflow: hidden;
   overscroll-behavior: none;
@@ -101,7 +101,7 @@ body {
 .app-bar .button.text {
   color: var(--on-bar);
 }
-/* A toggle that's on (the details sidebar shown): a blue icon, nothing around it. */
+/* A toggle that's on: a blue icon, nothing around it. */
 .app-bar .button[aria-pressed="true"] {
   color: var(--primary);
 }
@@ -506,10 +506,12 @@ tbody tr:focus-visible {
   padding: 0.6rem 0; /* the height of a category row */
 }
 
-/* ---- Details sidebar (F14): beside the list, which narrows to make room ---- */
+/* ---- Details panel (F14): below the list, which shortens to make room ---- */
 #torrents-view {
   display: flex;
-  overflow: hidden; /* the list and the sidebar scroll on their own */
+  flex-direction: column;
+  overflow: hidden; /* the list and the panel scroll on their own */
+  position: relative; /* for the collapsed panel's tag */
 }
 .torrent-list {
   flex: 1;
@@ -518,11 +520,35 @@ tbody tr:focus-visible {
   scrollbar-color: var(--on-surface-muted) var(--surface);
 }
 .details {
-  flex: 0 0 360px;
+  flex: 0 0 40%;
   overflow-y: auto;
   scrollbar-color: var(--on-surface-muted) var(--surface);
-  border-left: 1px solid var(--divider);
+  border-top: 1px solid var(--divider);
   padding: 0.5rem 1rem 1rem;
+}
+/* Collapsed: only the expand button, as a tag on the bottom right, over the list. */
+.details.collapsed {
+  position: absolute;
+  right: 1rem;
+  bottom: 0;
+  overflow: visible;
+  padding: 0;
+  background: var(--primary); /* filled, like .button.contained, so it stands out */
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.details.collapsed:hover {
+  background: var(--primary-hover);
+}
+.details.collapsed #collapse-details {
+  color: var(--on-primary);
+}
+.details.collapsed > :not(.details-header),
+.details.collapsed h2 {
+  display: none;
+}
+.details.collapsed #collapse-details svg {
+  transform: rotate(180deg);
 }
 .details-header {
   display: flex;
@@ -544,7 +570,7 @@ tbody tr:focus-visible {
   margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
   padding: 0 0.5rem;
   border-bottom: 1px solid var(--divider);
-  /* Five tabs in 360 px. If they don't fit (big counts, a wide font) the strip still scrolls
+  /* If the five tabs don't fit (a narrow window, big counts) the strip still scrolls
      (trackpad, or the arrow keys), but without a scrollbar taking up room under the tabs. */
   overflow-x: auto;
   scrollbar-width: none;

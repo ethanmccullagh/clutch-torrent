@@ -61,21 +61,6 @@
         </button>
       </div>
       <div class="actions">
-        <!-- Icon-only (Material "view_sidebar"): shows or hides the details sidebar (F14). -->
-        <button
-          id="toggle-details"
-          class="button text icon-only"
-          title="Details panel"
-          aria-label="Details panel"
-          aria-controls="details"
-          aria-pressed="true"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M16 20H2V4h14v16zm2-12h4V4h-4v4zm0 12h4v-4h-4v4zm0-6h4v-4h-4v4z"
-            />
-          </svg>
-        </button>
         <!-- Icon-only (Material "settings"): the label is the tooltip and aria-label. -->
         <button
           id="open-settings"
@@ -130,11 +115,24 @@
         No torrents yet. Add a magnet link or a .torrent file.
       </p>
       </div>
-      <!-- The selected torrent's details (F14), filled by main.js. Read only. Shown or hidden
-           with the app bar's toggle. -->
-      <aside id="details" class="details" aria-labelledby="details-name">
+      <!-- The selected torrent's details (F14), filled by main.js. Read only. Shown while a
+           torrent is selected; the header's button collapses it to the header. -->
+      <aside id="details" class="details" aria-labelledby="details-name" hidden>
         <div class="details-header">
           <h2 id="details-name"></h2>
+          <!-- Material "expand_more"; CSS turns it upside down while collapsed. -->
+          <button
+            id="collapse-details"
+            class="button text icon-only"
+            title="Collapse details"
+            aria-label="Collapse details"
+            aria-controls="details-body"
+            aria-expanded="true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
+            </svg>
+          </button>
         </div>
         <p id="details-message" class="details-message" hidden></p>
         <div id="details-body">

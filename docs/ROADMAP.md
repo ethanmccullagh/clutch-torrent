@@ -58,18 +58,18 @@ Priorities are a first guess, for you to reorder.
 | F10 | Low | WireGuard endpoints given as hostnames | Configs with `Endpoint = host:port` are refused at import | S | Idea |
 | F11 | Low | Check port forwarding with other providers that offer NAT-PMP, and update the README's table | The NAT-PMP code is generic, but only Proton has been tried | S | Idea |
 | F12 | Low | Speed schedule (alternative limits at set times) | Common in other clients | M | Idea |
-| F14 | High | Details sidebar for the selected torrent (read only): status, transfer, trackers, peers, files | The list shows one line per torrent; errors, tracker problems and where files go can't be seen | M | In progress: built on branch `bug-1` (not committed); manual checks left |
+| F14 | High | Details panel for the selected torrent (read only): status, transfer, trackers, peers, files | The list shows one line per torrent; errors, tracker problems and where files go can't be seen | M | In progress: built on branch `bug-1` (not committed); manual checks left |
 | F15 | High | Categories: pick one when adding a torrent (each a folder in the downloads folder), with subcategories typed on the fly (`Movies/Dune`) | Everything lands in one folder; sorting by hand afterwards | M | In progress |
 | F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
 
 ## Feature plans
 
-### F14: Details sidebar for the selected torrent
+### F14: Details panel for the selected torrent
 
-- **The user sees:** a panel on the right of the list (the list narrows) with the selected
-  torrent's details, or "Select a torrent" when none is. A toggle in the app bar, beside
-  Settings, shows or hides it (remembered between runs, shown at first). Read only,
-  refreshed every second while shown. One tab per section (arrow keys move between them; the
+- **The user sees:** a panel below the list (the list shortens; 40% of the height) with the
+  selected torrent's details. It appears when a torrent is selected and goes away when none
+  is. A button in its header collapses it to a small tag on the bottom right, which expands it again
+  (remembered between runs, expanded at first). Read only, refreshed every second while shown. One tab per section (arrow keys move between them; the
   chosen tab stays chosen when another torrent is selected; Trackers and Files show counts):
   - **General:** name, status (with the full error text if in error), save folder, info hash
     (with a Copy button), size, number of files.
@@ -80,17 +80,17 @@ Priorities are a first guess, for you to reorder.
   - **Trackers:** one row each: address, state, seeds / leeches / completed, last error or
     warning, next announce.
   - **Files:** name, size and progress of each file (no selection or priority: that's F3).
-  - Nothing selected, or a torrent still fetching metadata: the panel says what's missing
+  - A torrent still fetching metadata: the panel says what's missing
     instead of showing empty fields.
 - **Changes:**
   - `main.rs`: new command `torrent_details(id)` returning one struct with the above, built
     from `ManagedTorrent::stats()`, `trackers()`, `output_folder()`, `info_hash()` and
     `with_metadata` (file names and sizes). `list_torrents` stays as it is. (Built: `Status`
     also gained `incomingConnections`, which the panel reads, instead of a second bridge lock.)
-  - `desktop/ui/index.html`, `main.js`, `styles.css`: an `<aside>` beside the table in
+  - `desktop/ui/index.html`, `main.js`, `styles.css`: an `<aside>` below the table in
     `torrents-view`; filled by a `renderDetails` polled with `every(1000, …)` only while shown;
     `selectedId` picks the torrent. CSS variables only, no inline styles (CSP). The toggle is
-    an `aria-pressed` button, so it works from the keyboard.
+    an `aria-expanded` button in the panel header, so it works from the keyboard.
 - **Stays the same:** VPN mode, the kill switch and routes (read only; no new network
   traffic). Toolbar actions, row selection and column resizing. No new dependencies.
 - **Tests:** a Rust test for `torrent_details` on a torrent added to a session behind the
@@ -140,7 +140,7 @@ Priorities are a first guess, for you to reorder.
   - **Where files go:** None: the downloads folder, as today. Category: `<downloads>/Movies`.
     Category and subcategory: `<downloads>/Movies/Dune`. Folders are made when needed.
     Multi-file torrents: see the open question.
-  - **Details sidebar (F14), General tab:** a Category row, e.g. "Movies / Dune".
+  - **Details panel (F14), General tab:** a Category row, e.g. "Movies / Dune".
 - **Changes:**
   - `main.rs`: `Settings.categories: Vec<String>` (serde default, so old settings.json files
     load). `add_torrent` takes `category` and `subcategory` (both optional) and passes
@@ -210,8 +210,8 @@ Things no test covers, to try in the running app. Carried over from the 2026-12-
 - [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
 - [ ] B6: Start a torrent in the error state.
-- [ ] F15: in Settings → Categories, add Movies and TV Shows (Enter or Add), try a bad name (`a/b`) and a duplicate (`movies`), remove one; fold a category out and in (mouse, and Enter/Space on the row) and see its subfolders, or "No subcategories yet". In the Add dialog: no category row until there's a category; choose Movies, the subcategory field enables and suggests existing folders; type a new one (Dune), the "Saved in" line follows; a bad subcategory keeps the dialog open with a message. Add a magnet with only a category (several files: own folder) and one with a subcategory, and check the folders on disk and the details sidebar's Category row.
-- [ ] F14: select a torrent: its details show beside the list and refresh every second; with none selected the panel says to select one. The app bar's toggle hides and shows the panel (looks pressed while shown) and is remembered after a restart; switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a narrow window (the list scrolls sideways, the panel stays 360 px); Copy puts the info hash on the clipboard.
+- [ ] F15: in Settings → Categories, add Movies and TV Shows (Enter or Add), try a bad name (`a/b`) and a duplicate (`movies`), remove one; fold a category out and in (mouse, and Enter/Space on the row) and see its subfolders, or "No subcategories yet". In the Add dialog: no category row until there's a category; choose Movies, the subcategory field enables and suggests existing folders; type a new one (Dune), the "Saved in" line follows; a bad subcategory keeps the dialog open with a message. Add a magnet with only a category (several files: own folder) and one with a subcategory, and check the folders on disk and the details panel's Category row.
+- [ ] F14: select a torrent: its details show below the list and refresh every second; unselect it (click again) and the panel goes away. The header's button collapses the panel to a tag on the bottom right (the arrow flips) that expands it, and collapsed is remembered after a restart; switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a short window (list and panel scroll on their own) and a narrow one (the tab strip scrolls); Copy puts the info hash on the clipboard.
 
 ## Closed
 

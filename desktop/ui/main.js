@@ -60,7 +60,7 @@ function renderTorrents() {
       const choose = () => {
         selectedId = t.id === selectedId ? null : t.id;
         renderTorrents();
-        refreshDetails();
+        showDetails();
       };
       tr.addEventListener("click", choose);
       tr.addEventListener("keydown", (event) => {
@@ -130,7 +130,10 @@ async function refreshTorrents() {
     torrents = [];
     engineError = String(error);
   }
-  if (!torrents.some((t) => t.id === selectedId)) selectedId = null; // removed
+  if (selectedId !== null && !torrents.some((t) => t.id === selectedId)) {
+    selectedId = null; // removed
+    showDetails();
+  }
   renderTorrents();
 }
 
@@ -229,9 +232,9 @@ $("remove-torrent").addEventListener("click", async () => {
   refreshTorrents();
 });
 
-// ---- Details sidebar (F14): the selected torrent, read only, refreshed while shown ----
-// The app bar's toggle; remembered between runs, on at first.
-let detailsShown = localStorage.getItem("detailsShown") !== "false";
+// ---- Details panel (F14): the selected torrent, read only, refreshed while shown ----
+// Shown while a torrent is selected. Collapsed to its header with its button; remembered.
+let detailsCollapsed = localStorage.getItem("detailsCollapsed") === "true";
 // From the last bridge_status: incoming connections through the forwarded port, or null.
 let incomingConnections = null;
 
@@ -482,29 +485,32 @@ function showDetailsMessage(title, message) {
 }
 
 async function refreshDetails() {
-  if (!detailsShown) return;
   const id = selectedId;
-  if (id == null) {
-    showDetailsMessage("Details", "Select a torrent to see its details.");
-    return;
-  }
+  if (id == null || detailsCollapsed) return;
   try {
     const details = await invoke("torrent_details", { id });
-    if (detailsShown && id === selectedId) renderDetails(details); // not a stale answer
+    if (id === selectedId) renderDetails(details); // not a stale answer
   } catch (error) {
-    if (detailsShown && id === selectedId) showDetailsMessage("Details", String(error));
+    if (id === selectedId) showDetailsMessage("Details", String(error));
   }
 }
 
-function showDetails(shown) {
-  detailsShown = shown;
-  localStorage.setItem("detailsShown", shown);
-  $("details").hidden = !shown;
-  $("toggle-details").setAttribute("aria-pressed", shown);
+function showDetails() {
+  $("details").hidden = selectedId === null;
+  $("details").classList.toggle("collapsed", detailsCollapsed);
+  const button = $("collapse-details");
+  button.setAttribute("aria-expanded", !detailsCollapsed);
+  const label = detailsCollapsed ? "Expand details" : "Collapse details";
+  button.title = label;
+  button.setAttribute("aria-label", label);
   refreshDetails();
 }
-$("toggle-details").addEventListener("click", () => showDetails(!detailsShown));
-showDetails(detailsShown);
+$("collapse-details").addEventListener("click", () => {
+  detailsCollapsed = !detailsCollapsed;
+  localStorage.setItem("detailsCollapsed", detailsCollapsed);
+  showDetails();
+});
+showDetails();
 
 // ---- Snackbar: messages that outlive a dialog, e.g. an add that failed later ----
 let snackbarTimer;
@@ -812,7 +818,7 @@ $("close-settings").addEventListener("click", () => {
 });
 
 // Tabs (ARIA tabs pattern): click, or the arrow keys to move between them. Each tablist (the
-// settings page, the details sidebar) is its own group.
+// settings page, the details panel) is its own group.
 const tabsOf = (tab) => [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
 function selectTab(tab) {
   for (const t of tabsOf(tab)) {
@@ -825,7 +831,7 @@ function selectTab(tab) {
 for (const tab of document.querySelectorAll('[role="tab"]')) {
   tab.addEventListener("click", () => selectTab(tab));
   tab.addEventListener("keydown", (event) => {
-    // Up/Down for the vertical settings tabs, Left/Right for the sidebar's; either works on both.
+    // Up/Down for the vertical settings tabs, Left/Right for the details panel's; either works on both.
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault(); // no page scroll
@@ -1262,7 +1268,7 @@ function every(ms, task) {
 }
 
 refreshTorrents().then(() => every(1000, refreshTorrents));
-every(1000, refreshDetails); // does nothing while the details are hidden
+every(1000, refreshDetails); // does nothing while nothing is selected or it's collapsed
 // Port forwarding finishes, retries and changes in the background.
 every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.
