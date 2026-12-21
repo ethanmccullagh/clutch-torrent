@@ -269,6 +269,103 @@ function icon(d) {
   return svg;
 }
 
+// A drop-down instead of a native <select>, whose macOS menu doesn't match the app: a button that
+// opens a listbox (ARIA "select-only combobox"). Focus stays on the button; the highlighted
+// option is its aria-activedescendant. `onPick(value)`: when the user chooses one.
+function dropdown(button, list, onPick) {
+  let options = []; // { value, label }
+  let value = null;
+  let active = 0;
+  const items = () => [...list.children];
+  const highlight = (i) => {
+    active = Math.max(0, Math.min(options.length - 1, i));
+    for (const [j, li] of items().entries()) li.classList.toggle("active", j === active);
+    button.setAttribute("aria-activedescendant", items()[active].id);
+    items()[active].scrollIntoView({ block: "nearest" });
+  };
+  const close = () => {
+    list.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    button.removeAttribute("aria-activedescendant");
+  };
+  const open = () => {
+    if (!options.length) return;
+    list.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    // Fixed (a dialog's scrolling area doesn't clip it): under the button, or above it if
+    // there's no room below; as wide as the button.
+    const at = button.getBoundingClientRect();
+    const height = list.offsetHeight;
+    const below = innerHeight - at.bottom - 4 >= height || at.top - 4 < height;
+    list.style.left = `${at.left}px`;
+    list.style.width = `${at.width}px`;
+    list.style.top = `${below ? at.bottom + 4 : at.top - 4 - height}px`;
+    highlight(Math.max(0, options.findIndex((o) => o.value === value)));
+  };
+  const pick = (i) => {
+    close();
+    control.select(options[i].value);
+    onPick(options[i].value);
+  };
+  // Fixed, it would be left where the button was; scrolling the list itself is fine.
+  addEventListener("resize", close);
+  addEventListener("scroll", (event) => event.target !== list && close(), true);
+  button.addEventListener("click", () => (list.hidden ? open() : close()));
+  button.addEventListener("blur", close);
+  button.addEventListener("keydown", (event) => {
+    const key = event.key;
+    if (list.hidden) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(key)) {
+        event.preventDefault(); // Enter would submit the form, Space would click
+        open();
+      }
+      return;
+    }
+    const move = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: Infinity }[key];
+    if (move !== undefined) {
+      event.preventDefault();
+      highlight(move);
+    } else if (key === "Enter" || key === " ") {
+      event.preventDefault();
+      pick(active);
+    } else if (key === "Escape") {
+      event.preventDefault(); // closes the list, not the dialog
+      event.stopPropagation();
+      close();
+    } else if (key === "Tab") {
+      close();
+    }
+  });
+  const control = {
+    get value() {
+      return value;
+    },
+    setOptions(next) {
+      options = next;
+      list.replaceChildren(
+        ...options.map((o, i) => {
+          const li = element("li", null, o.label);
+          li.id = `${list.id}-${i}`;
+          li.setAttribute("role", "option");
+          li.addEventListener("mousedown", (event) => event.preventDefault()); // focus stays put
+          li.addEventListener("click", () => pick(i));
+          return li;
+        }),
+      );
+      close();
+    },
+    // Shows `v` as chosen, without calling onPick.
+    select(v) {
+      value = v;
+      const i = options.findIndex((o) => o.value === v);
+      button.textContent = options[i]?.label ?? "";
+      for (const [j, li] of items().entries()) li.setAttribute("aria-selected", j === i);
+    },
+  };
+  close();
+  return control;
+}
+
 // Label/value rows; a value may be an element.
 function detailsRows(rows) {
   const dl = element("dl");
@@ -461,7 +558,8 @@ let addingTorrent = null; // { name, args }: chosen in the Add dialog, waiting f
 // Opens the category dialog for the torrent just chosen in the Add dialog.
 function chooseCategoryFor(torrent) {
   addingTorrent = torrent;
-  suggestedSubcategory = plainTitle(torrent.name);
+  smartSorting = addSettings.smartSorting;
+  suggestedSubcategory = smartSorting ? plainTitle(torrent.name) : "";
   subcategoryEdited = false;
   $("category-form").reset();
   $("category-error").textContent = "";
@@ -492,7 +590,7 @@ async function showPreview(torrent) {
   const { name, files } = preview;
   if (name) {
     $("category-torrent").textContent = name;
-    suggestedSubcategory = plainTitle(name); // the real name, if the magnet link had none
+    if (smartSorting) suggestedSubcategory = plainTitle(name); // the real name, if the magnet link had none
     suggestSubcategory();
   }
   // The files can tell a show from a movie where the name couldn't.
@@ -546,32 +644,16 @@ function fileTree(files) {
   return ul;
 }
 
-// The category drop-down: a button that opens a listbox (ARIA "select-only combobox"). Focus
-// stays on the button; the highlighted option is its aria-activedescendant.
-let chosenCategory = ""; // "": no category
-let categoryOptions = [""]; // values; "" (no category) last
-let activeOption = 0;
-const categoryButton = $("add-category");
-const categoryList = $("add-category-options");
+// The category drop-down (see `dropdown`); "" is no category.
+let chosenCategory = "";
 const optionLabel = (value) => value || "No category";
+const categoryDropdown = dropdown($("add-category"), $("add-category-options"), (value) => {
+  categoryChosen = true;
+  chooseCategory(value);
+});
 
 function setCategoryOptions(names, chosen) {
-  categoryOptions = [...names, ""];
-  categoryList.replaceChildren(
-    ...categoryOptions.map((value, i) => {
-      const li = element("li", null, optionLabel(value));
-      li.id = `add-category-option-${i}`;
-      li.setAttribute("role", "option");
-      li.addEventListener("mousedown", (event) => event.preventDefault()); // focus stays put
-      li.addEventListener("click", () => {
-        categoryChosen = true;
-        chooseCategory(value);
-        closeCategoryList();
-      });
-      return li;
-    }),
-  );
-  closeCategoryList();
+  categoryDropdown.setOptions([...names, ""].map((value) => ({ value, label: optionLabel(value) })));
   chosenCategory = null; // so choosing fetches its subcategories
   chooseCategory(chosen);
 }
@@ -579,10 +661,7 @@ function setCategoryOptions(names, chosen) {
 async function chooseCategory(category) {
   const changed = category !== chosenCategory;
   chosenCategory = category;
-  categoryButton.textContent = optionLabel(category);
-  for (const [i, li] of [...categoryList.children].entries()) {
-    li.setAttribute("aria-selected", categoryOptions[i] === category);
-  }
+  categoryDropdown.select(category);
   $("add-subcategory").disabled = !category;
   if (!category) $("add-subcategory").value = "";
   suggestSubcategory();
@@ -608,23 +687,46 @@ function suggestSubcategory() {
   showAddFolder();
 }
 
-// Show or movie, from the torrent's name and, once known, its files (paths); null if it can't
-// tell. Release names follow conventions: S01E02 or "Season 1" for shows, a year for movies.
+// Smart Sorting: what a torrent is, from its name and, once known, its files (paths). Release
+// names follow conventions: S01E02 or "Season 1" for shows, a year for movies, the repacker for
+// games. Anything else (an ISO, software, books) is misc.
 const EPISODE = /\b(S\d{1,2}E\d{1,3}|\d{1,2}x\d{2}|E\d{2,3})\b/i;
+const AUDIO = /\.(flac|mp3|m4a|aac|ogg|opus|wav|alac|ape|wv)$/i;
 function mediaKind(name, files) {
   const words = name.replace(/[._]+/g, " ");
+  const known = files ?? [];
+  const count = (re) => known.filter((f) => re.test(f.name)).length;
   if (/\b(S\d{1,2}(E\d{1,3})?|Season \d+|\d{1,2}x\d{2}|Complete Series)\b/i.test(words)) return "show";
-  const episodes = (files ?? []).filter((f) => VIDEO.test(f.name) && EPISODE.test(f.name.replace(/[._]+/g, " ")));
-  if (episodes.length >= 2) return "show";
-  if (/\b(19|20)\d{2}\b|\b(480|576|720|1080|2160)[pi]\b/i.test(words)) return "movie";
-  return null;
+  if (known.filter((f) => VIDEO.test(f.name) && EPISODE.test(f.name.replace(/[._]+/g, " "))).length >= 2) {
+    return "show";
+  }
+  if (count(AUDIO) > known.length / 2 || /\b(flac|mp3|\d{3} ?kbps|discography|album|lossless)\b/i.test(words)) {
+    return "music";
+  }
+  if (
+    /\b(fitgirl|dodi|elamigos|gog|codex|plaza|skidrow|reloaded|empress|tenoke|flt|rune|razor1911|cpy|repack|steamrip)\b/i.test(words) ||
+    count(/(^|\/)setup\.exe$/i) > 0
+  ) {
+    return "game";
+  }
+  const looksLikeMovie = /\b(19|20)\d{2}\b|\b(480|576|720|1080|2160)[pi]\b/i.test(words);
+  if (looksLikeMovie && (!files || count(VIDEO) > 0)) return "movie";
+  return "misc";
 }
 
-// The category for a show or movie, by its name; null if none fits.
-const KIND_CATEGORY = { show: /\b(tv|shows?|series)\b/i, movie: /\b(movies?|films?|cinema)\b/i };
+// The category for a kind, by its name; null if none fits.
+const KIND_CATEGORY = {
+  show: /\b(tv|shows?|series)\b/i,
+  movie: /\b(movies?|films?|cinema)\b/i,
+  music: /\b(music|audio|songs?)\b/i,
+  game: /\b(games?|gaming)\b/i,
+  misc: /\b(misc\w*|other|everything else)\b/i,
+};
 function categoryFor(kind) {
-  return (kind && addSettings?.categories.find((c) => KIND_CATEGORY[kind].test(c))) ?? null;
+  if (!smartSorting) return null;
+  return addSettings?.categories.find((c) => KIND_CATEGORY[kind].test(c)) ?? null;
 }
+let smartSorting = true; // of the open dialog (settings.json smartSorting)
 let categoryChosen = false; // by the user, in this dialog: the files don't change it then
 
 // "Clayface (2026) [1080p]" → "Clayface", "Game.of.Thrones.S01E01.720p.WEB" → "Game of Thrones":
@@ -655,67 +757,6 @@ function plainTitle(name) {
   return folderNameProblem(title) ? "" : title;
 }
 
-function highlightOption(i) {
-  activeOption = Math.max(0, Math.min(categoryOptions.length - 1, i));
-  for (const [j, li] of [...categoryList.children].entries()) li.classList.toggle("active", j === activeOption);
-  const active = categoryList.children[activeOption];
-  categoryButton.setAttribute("aria-activedescendant", active.id);
-  active.scrollIntoView({ block: "nearest" });
-}
-
-function openCategoryList() {
-  categoryList.hidden = false;
-  categoryButton.setAttribute("aria-expanded", "true");
-  // Under the button, or above it if there's no room below; as wide as the button.
-  const button = categoryButton.getBoundingClientRect();
-  const height = categoryList.offsetHeight;
-  const below = innerHeight - button.bottom - 4 >= height || button.top - 4 < height;
-  categoryList.style.left = `${button.left}px`;
-  categoryList.style.width = `${button.width}px`;
-  categoryList.style.top = `${below ? button.bottom + 4 : button.top - 4 - height}px`;
-  highlightOption(categoryOptions.indexOf(chosenCategory));
-}
-// Fixed, it would be left where the button was; scrolling the list itself is fine.
-addEventListener("resize", closeCategoryList);
-addEventListener("scroll", (event) => event.target !== categoryList && closeCategoryList(), true);
-
-function closeCategoryList() {
-  categoryList.hidden = true;
-  categoryButton.setAttribute("aria-expanded", "false");
-  categoryButton.removeAttribute("aria-activedescendant");
-}
-
-categoryButton.addEventListener("click", () =>
-  categoryList.hidden ? openCategoryList() : closeCategoryList(),
-);
-categoryButton.addEventListener("blur", closeCategoryList);
-categoryButton.addEventListener("keydown", (event) => {
-  const open = !categoryList.hidden;
-  const key = event.key;
-  if (!open) {
-    if (["ArrowDown", "ArrowUp", "Enter", " "].includes(key)) {
-      event.preventDefault(); // Enter would submit the form, Space would click
-      openCategoryList();
-    }
-    return;
-  }
-  const move = { ArrowDown: activeOption + 1, ArrowUp: activeOption - 1, Home: 0, End: Infinity }[key];
-  if (move !== undefined) {
-    event.preventDefault();
-    highlightOption(move);
-  } else if (key === "Enter" || key === " ") {
-    event.preventDefault();
-    categoryChosen = true;
-    chooseCategory(categoryOptions[activeOption]);
-    closeCategoryList();
-  } else if (key === "Escape") {
-    event.preventDefault(); // closes the list, not the dialog
-    event.stopPropagation();
-    closeCategoryList();
-  } else if (key === "Tab") {
-    closeCategoryList();
-  }
-});
 $("add-subcategory").addEventListener("input", () => {
   subcategoryEdited = true;
   showAddFolder();
@@ -758,6 +799,7 @@ $("open-settings").addEventListener("click", async () => {
   $("upload-limit").value = settings.uploadLimit ?? "";
   $("max-peers").value = settings.maxPeers;
   $("use-dht").checked = settings.useDht;
+  $("smart-sorting").checked = settings.smartSorting;
   $("limit-ratio").checked = settings.ratioLimit != null;
   $("max-ratio").disabled = settings.ratioLimit == null;
   $("max-ratio").value = settings.ratioLimit ?? 2;
@@ -841,6 +883,7 @@ function reportInvalid(input) {
 // All are saved together, so none are while one is invalid.
 const torrentSettings = [
   "start-when-added", "download-limit", "upload-limit", "max-peers", "use-dht", "limit-ratio", "max-ratio",
+  "smart-sorting",
 ].map($);
 $("limit-ratio").addEventListener("change", () => {
   $("max-ratio").disabled = !$("limit-ratio").checked; // before the save below checks it
@@ -858,6 +901,7 @@ async function saveTorrentSettings() {
     uploadLimit: limit("upload-limit"),
     maxPeers: Number($("max-peers").value),
     useDht: $("use-dht").checked,
+    smartSorting: $("smart-sorting").checked,
     ratioLimit: $("limit-ratio").checked ? Number($("max-ratio").value) : null,
     categories,
     defaultCategory,
@@ -1064,14 +1108,14 @@ let connected = false;
 let vpnMode = true; // of this run (from the status)
 
 // `selected`: the id to select, else the current choice is kept if it still exists.
-function showProfiles(settings, selected = $("profile").value) {
+const profileDropdown = dropdown($("profile"), $("profile-options"), () => {});
+function showProfiles(settings, selected = profileDropdown.value) {
   profiles = settings.profiles;
-  const select = $("profile");
-  select.replaceChildren(
-    ...profiles.map((p) => new Option(`${p.name} (${p.endpoint})`, p.id)),
-  );
-  if (!profiles.length) select.append(new Option("No profiles: import a WireGuard config", ""));
-  if (profiles.some((p) => p.id === selected)) select.value = selected;
+  const options = profiles.map((p) => ({ value: p.id, label: `${p.name} (${p.endpoint})` }));
+  if (!options.length) options.push({ value: "", label: "No profiles: import a WireGuard config" });
+  profileDropdown.setOptions(options);
+  // Like a <select>: the first one unless the given one still exists.
+  profileDropdown.select(profiles.some((p) => p.id === selected) ? selected : options[0].value);
   updateProfileControls();
 }
 
@@ -1125,7 +1169,7 @@ $("keyring-form").addEventListener("submit", () => {
 $("keyring-dialog").addEventListener("close", () => (pendingImport = null));
 
 $("open-delete-profile").addEventListener("click", () => {
-  const profile = profiles.find((p) => p.id === $("profile").value);
+  const profile = profiles.find((p) => p.id === profileDropdown.value);
   if (!profile) return;
   const where = profile.keyStore === "file" ? "the key file" : "the system keyring";
   $("delete-profile-text").textContent =
@@ -1136,7 +1180,7 @@ $("open-delete-profile").addEventListener("click", () => {
 $("delete-profile-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    showProfiles(await invoke("delete_profile", { id: $("profile").value }));
+    showProfiles(await invoke("delete_profile", { id: profileDropdown.value }));
     $("delete-profile-dialog").close();
   } catch (error) {
     $("delete-profile-error").textContent = String(error);
@@ -1198,7 +1242,7 @@ $("connection-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("start").disabled = true; // connecting takes a moment (handshake, port mapping)
   callBridge("start_bridge", {
-    profileId: $("profile").value,
+    profileId: profileDropdown.value,
     portForwarding: $("port-forwarding").checked,
   });
 });

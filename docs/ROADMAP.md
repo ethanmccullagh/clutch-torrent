@@ -114,11 +114,20 @@ Priorities are a first guess, for you to reorder.
   - **Subcategory autofill**: the box starts filled with the torrent's plain title (`plainTitle`
     in main.js: "Clayface (2026) [1080p]" → "Clayface"; an existing folder's spelling if one
     matches in any case) until the user types in it.
-  - **Auto-picked category** (from the name and files only; no online lookup, which would tell a
-    metadata site what's being downloaded): a show (S01E02, S01, 1x02, "Season 1", or several
-    episode files) picks the category named like TV/Show/Series, a movie (a year or resolution,
-    and not a show) the one named like Movie/Film. No match, or neither: the default category.
-    Re-checked when the file list arrives, unless the user has chosen a category.
+  - **Smart Sorting** (Settings → Categories, a switch, on by default; settings.json
+    `smartSorting`): picks the category and fills in the subcategory. Off: the default category
+    and an empty subcategory box.
+    - Kinds, from the name and files only (no online lookup, which would tell a metadata site
+      what's being downloaded), checked in this order: a show (S01E02, S01, 1x02, "Season 1", or
+      several episode files); music (mostly audio files, or FLAC/MP3/kbps/discography/album in the
+      name); a game (repacker and scene names such as FitGirl, GOG, CODEX, or a setup.exe); a movie
+      (a year or resolution, and a video file if the files are known); anything else is misc (an
+      ISO, software, books).
+    - Each kind picks the category named like it: TV/Show/Series, Music/Audio, Game, Movie/Film,
+      Misc/Other. No such category: the default one. Re-checked when the file list arrives,
+      unless the user has chosen a category.
+  - **Default categories**: Movies, Shows, Music, Games and Misc, for a settings.json without
+    `categories` (new installs, and ones from before F15).
   - **Settings → Categories** (its own tab): a tree of the categories (e.g. Movies, TV Shows),
     each folding out to its subcategories (the folders in it on disk, read when opened), with
     Add and Remove for categories, and a star to make one the default (settings.json

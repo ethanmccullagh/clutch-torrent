@@ -63,6 +63,8 @@ pub struct TorrentSettings {
     pub categories: Vec<String>,
     /// Chosen when the Add dialog opens; one of `categories`, `None`: no category.
     pub default_category: Option<String>,
+    /// The Add dialog picks a category from the torrent's name and files (in the frontend).
+    smart_sorting: bool,
 }
 
 /// KB/s. librqbit fails on a limit below one 16 KB block; the top keeps bytes/s within a u32.
@@ -80,8 +82,11 @@ impl Default for TorrentSettings {
             max_peers: 128, // librqbit's default
             use_dht: true,
             ratio_limit: None,
-            categories: Vec::new(),
+            categories: ["Movies", "Shows", "Music", "Games", "Misc"]
+                .map(String::from)
+                .to_vec(),
             default_category: None,
+            smart_sorting: true,
         }
     }
 }
@@ -786,6 +791,7 @@ mod tests {
             categories: categories.iter().map(|c| c.to_string()).collect(),
             ..Default::default()
         };
+        assert!(TorrentSettings::default().check().is_ok());
         assert!(with(&["Movies", "TV Shows"]).check().is_ok());
         assert!(with(&["Movies", "movies"]).check().is_err());
         assert!(with(&[" Movies"]).check().is_err());

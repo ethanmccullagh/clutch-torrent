@@ -433,6 +433,26 @@
         tabindex="0"
         hidden
       >
+        <fieldset class="group">
+          <legend>Smart Sorting</legend>
+          <label class="choice">
+            <input
+              id="smart-sorting"
+              type="checkbox"
+              role="switch"
+              checked
+              aria-labelledby="smart-sorting-label"
+              aria-describedby="smart-sorting-hint"
+            />
+            <strong class="switch-state" aria-hidden="true"></strong>
+          </label>
+          <label id="smart-sorting-label" class="choice" for="smart-sorting"
+            >Organize torrents automatically</label
+          >
+          <p id="smart-sorting-hint" class="hint">
+            Automatically sorts the torrents you add into the categories below.
+          </p>
+        </fieldset>
         <fieldset class="group" aria-describedby="categories-hint">
           <legend>Categories</legend>
           <div class="field-row">
@@ -488,12 +508,28 @@
         <form id="connection-form">
           <fieldset class="group">
             <legend>Profile</legend>
-            <label for="profile">WireGuard profile</label>
-            <select
-              id="profile"
-              required
-              aria-describedby="profile-hint"
-            ></select>
+            <label for="profile" id="profile-label">WireGuard profile</label>
+            <!-- A custom drop-down (dropdown() in main.js), like the category one. -->
+            <div class="dropdown">
+              <button
+                id="profile"
+                type="button"
+                class="dropdown-button"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="profile-options"
+                aria-labelledby="profile-label"
+                aria-describedby="profile-hint"
+              ></button>
+              <ul
+                id="profile-options"
+                class="dropdown-options"
+                role="listbox"
+                aria-labelledby="profile-label"
+                hidden
+              ></ul>
+            </div>
             <div class="field-actions">
               <button id="open-import" type="button" class="button outlined">
                 Import config…
@@ -646,8 +682,8 @@
         <h3 class="dialog-subheading">Saving to…</h3>
         <div class="field-row">
           <div>
-            <!-- A custom drop-down (main.js), not a <select>: the native macOS menu doesn't
-                 match the app. ARIA "select-only combobox" pattern. -->
+            <!-- A custom drop-down (dropdown() in main.js), not a <select>: the native macOS
+                 menu doesn't match the app. -->
             <span id="add-category-label" class="visually-hidden">Category</span>
             <div class="dropdown">
               <button
