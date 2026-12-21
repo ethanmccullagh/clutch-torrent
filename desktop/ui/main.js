@@ -35,14 +35,9 @@ function formatBytes(bytes) {
     bytes /= 1024;
     i++;
   }
-  return `${bytes.toFixed(i ? 1 : 0)} ${units[i]}`;
-}
-
-function cell(text, className) {
-  const td = document.createElement("td");
-  td.textContent = text;
-  if (className) td.className = className;
-  return td;
+  // Three significant figures: 3.12 GB, 15.6 GB, 808 MB.
+  const decimals = !i || bytes >= 100 ? 0 : bytes >= 10 ? 1 : 2;
+  return `${bytes.toFixed(decimals)} ${units[i]}`;
 }
 
 function renderTorrents() {
@@ -70,47 +65,68 @@ function renderTorrents() {
         }
       });
     }
-    tr.append(cell(t.name, "name"), cell(t.size ? formatBytes(t.size) : "–", "num"));
+    // The status shows mostly as the bar's colour (CSS, from data-status).
+    tr.dataset.status = t.status; // not a class: .error is the error-message style
+    const td = document.createElement("td");
+    const item = element("div", "torrent");
+    const name = element("span", "torrent-name", t.name);
+    name.title = t.name;
 
-    const progressCell = document.createElement("td");
-    // The percentage sits in the bar. It's drawn twice: once over the track, and once in the fill
-    // (a full-width copy clipped to the progress), so it reads on both.
-    const percent = Math.floor(t.progress * 100);
-    const label = () => {
-      const span = document.createElement("span");
-      span.className = "progress-label";
-      span.textContent = `${percent}%`;
-      return span;
-    };
-    const bar = document.createElement("div");
-    bar.className = "progress";
-    bar.dataset.status = t.status; // not a class: .error is the error-message style
+    // Under the name: how much is done and how long is left, or, when finished, what was
+    // uploaded.
+    const percent = (t.progress * 100).toFixed(2);
+    let amount;
+    if (t.status === "pending") amount = "Magnetized transfer"; // the status says "Fetching metadata…"
+    else if (t.progress < 1) {
+      amount = `${formatDoneOf(t.size * t.progress, t.size)} (${percent}%)`;
+      const left = t.size * (1 - t.progress);
+      if (t.status === "downloading" && t.down && left > 0)
+        amount += ` - ${formatRemaining(Math.ceil(left / t.down))} remaining`;
+    } else {
+      amount = `${formatBytes(t.size)}, uploaded ${formatBytes(t.uploaded ?? 0)}`;
+    }
+
+    const bar = element("div", "progress");
     bar.style.setProperty("--progress", `${t.progress * 100}%`);
     bar.setAttribute("role", "progressbar");
     bar.setAttribute("aria-valuemin", "0");
     bar.setAttribute("aria-valuemax", "100");
-    bar.setAttribute("aria-valuenow", String(percent));
+    bar.setAttribute("aria-valuenow", String(Math.floor(t.progress * 100)));
     bar.setAttribute("aria-label", `${t.name} progress`);
-    const fill = document.createElement("div");
-    fill.className = "progress-fill";
-    fill.append(label());
-    bar.append(label(), fill);
-    progressCell.append(bar);
-    tr.append(progressCell);
+    bar.append(element("div", "progress-fill"));
 
-    const status = cell(STATUS_LABELS[t.status] ?? t.status, `status ${t.status}`);
-    if (t.error) status.title = t.error;
-    tr.append(
-      status,
-      cell(`${formatBytes(t.down)}/s`, t.down ? "num" : "num zero"),
-      cell(`${formatBytes(t.up)}/s`, t.up ? "num" : "num zero"),
-      cell(String(t.peers), t.peers ? "num" : "num zero"),
-      cell(t.seeds ?? "–", t.seeds ? "num" : "num zero"),
-      cell(t.leeches ?? "–", t.leeches ? "num" : "num zero"),
-    );
-    const ratio = cell(t.ratio == null ? "–" : t.ratio.toFixed(2), t.ratio ? "num" : "num zero");
-    if (t.uploaded != null) ratio.title = `Uploaded ${formatBytes(t.uploaded)}`;
-    tr.append(ratio);
+    // Status line: the status with the connected peers; the swarm's seeders and leechers from
+    // the trackers ("–" until one answers); the ratio at the right end.
+    const lead = { downloading: "Downloading from ", seeding: "Seeding to " }[t.status];
+    const sentence = t.status === "error" ? (t.error ? `Error: ${t.error}` : "Error") : STATUS_LABELS[t.status] ?? t.status;
+    const status = element("div", `torrent-meta status ${t.status}`);
+    const state = element("span", "meta-state");
+    if (lead) state.append(lead, element("span", "meta-peers", `${t.peers} peer${t.peers === 1 ? "" : "s"}`));
+    else state.textContent = sentence;
+    if (t.error) state.title = t.error;
+    status.append(state);
+    if (["downloading", "seeding", "paused"].includes(t.status))
+      status.append(element("span", "meta-swarm", `S: ${t.seeds ?? "–"} L: ${t.leeches ?? "–"}`));
+    const ratio = element("span", "meta-ratio", `Ratio: ${t.ratio == null ? "–" : t.ratio.toFixed(2)}`);
+    ratio.title = `Uploaded ${formatBytes(t.uploaded ?? 0)} ÷ size`;
+    status.append(ratio);
+
+    // shortcut: one generic file icon for every torrent; pick by file type once the list has it.
+    const fileIcon = icon("M6 2c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z");
+    fileIcon.classList.add("torrent-icon");
+    const top = element("div", "torrent-top");
+    top.append(name, element("div", "torrent-amount", amount));
+    item.append(fileIcon, top, bar, status);
+    // Two columns at the end, under the list header: down, up.
+    const columns = element("div", "torrent-columns");
+    const down = element("span", t.down ? null : "idle", `↓ ${formatSpeed(t.down)}`);
+    down.title = "Download speed";
+    const up = element("span", t.up ? null : "idle", `↑ ${formatSpeed(t.up)}`);
+    up.title = "Upload speed";
+    columns.append(down, up);
+    item.append(columns);
+    td.append(item);
+    tr.append(td);
     rows.append(tr);
   }
   if (focusKey) rows.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
@@ -121,6 +137,38 @@ function renderTorrents() {
   $("total-down").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.down, 0))}/s`;
   $("total-up").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.up, 0))}/s`;
 }
+
+// "2.2 of 3.12 GB": the unit once when both share it.
+function formatDoneOf(done, size) {
+  if (!size) return "–";
+  const [d, du] = formatBytes(done).split(" ");
+  const total = formatBytes(size);
+  return du === total.split(" ")[1] ? `${d} of ${total}` : `${d} ${du} of ${total}`;
+}
+
+// Speeds in KB/s at least, so idle reads "0.0 KB/s".
+const formatSpeed = (bytes) => (bytes < 1024 ? `${(bytes / 1024).toFixed(1)} KB/s` : `${formatBytes(bytes)}/s`);
+
+// "1 min., 30 sec.", "2 hrs, 3 min.", "1 day, 4 hrs": the two largest units.
+function formatRemaining(seconds) {
+  const units = [
+    [86400, "day", "days"],
+    [3600, "hr", "hrs"],
+    [60, "min.", "min."],
+    [1, "sec.", "sec."],
+  ];
+  const parts = [];
+  for (const [size, one, many] of units) {
+    const n = Math.floor(seconds / size);
+    if (n || parts.length) parts.push(`${n} ${n === 1 ? one : many}`);
+    seconds %= size;
+    if (parts.length === 2) break;
+  }
+  return parts.join(", ") || "0 sec.";
+}
+console.assert(formatRemaining(90) === "1 min., 30 sec." && formatRemaining(7380) === "2 hrs, 3 min.");
+console.assert(formatDoneOf(2.2 * 2 ** 30, 3.12 * 2 ** 30) === "2.20 of 3.12 GB");
+console.assert(formatBytes(808 * 2 ** 20) === "808 MB" && formatBytes(15.64 * 2 ** 30) === "15.6 GB");
 
 async function refreshTorrents() {
   try {
@@ -135,60 +183,6 @@ async function refreshTorrents() {
     showDetails();
   }
   renderTorrents();
-}
-
-// ---- Resizable columns: drag a header's right edge, or focus it and press Left/Right ----
-const torrentTable = $("torrents");
-const headers = [...torrentTable.tHead.rows[0].cells];
-
-// Column widths in px. They start from the CSS widths (Name taking the spare room at startup),
-// then stay put: only the last column grows or shrinks with the window, filling any room left
-// over (no empty strip on the right). Wider than the window, the list scrolls sideways.
-const columnWidths = headers.map((h) => h.offsetWidth);
-torrentTable.style.minWidth = "0"; // the CSS minimum only sizes Name at startup
-
-function layoutColumns() {
-  const last = headers.length - 1;
-  const others = columnWidths.slice(0, last).reduce((sum, w) => sum + w, 0);
-  const lastWidth = Math.max(columnWidths[last], torrentTable.parentElement.clientWidth - others);
-  headers.forEach((h, i) => (h.style.width = `${i === last ? lastWidth : columnWidths[i]}px`));
-  torrentTable.style.width = `${others + lastWidth}px`;
-}
-
-function resizeColumn(th, width) {
-  columnWidths[headers.indexOf(th)] = Math.max(40, Math.round(width));
-  layoutColumns();
-}
-
-// The window (and so the room for the last column) can change size.
-layoutColumns();
-new ResizeObserver(layoutColumns).observe(torrentTable.parentElement);
-
-for (const th of headers) {
-  const handle = document.createElement("span");
-  handle.className = "col-resizer";
-  handle.tabIndex = 0;
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "vertical");
-  handle.setAttribute("aria-label", `Resize the ${th.textContent.trim()} column`);
-  handle.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    handle.setPointerCapture(event.pointerId);
-    const startX = event.clientX;
-    const startWidth = th.offsetWidth;
-    const move = (e) => resizeColumn(th, startWidth + e.clientX - startX);
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), {
-      once: true,
-    });
-  });
-  handle.addEventListener("keydown", (event) => {
-    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    resizeColumn(th, th.offsetWidth + step);
-  });
-  th.append(handle);
 }
 
 // ---- Toolbar: acts on the selected torrent ----

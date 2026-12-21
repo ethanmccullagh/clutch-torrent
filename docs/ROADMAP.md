@@ -60,6 +60,7 @@ Priorities are a first guess, for you to reorder.
 | F12 | Low | Speed schedule (alternative limits at set times) | Common in other clients | M | Idea |
 | F14 | High | Details panel for the selected torrent (read only): status, transfer, trackers, peers, files | The list shows one line per torrent; errors, tracker problems and where files go can't be seen | M | In progress: built on branch `bug-1` (not committed); manual checks left |
 | F15 | High | Categories: pick one when adding a torrent (each a folder in the downloads folder), with subcategories typed on the fly (`Movies/Dune`) | Everything lands in one folder; sorting by hand afterwards | M | In progress |
+| F16 | Medium | Compact torrent list like Transmission's: no columns; each torrent is a name, done of size and time left, a thick status-coloured bar, and status, peers and speeds | The ten-column table needs a wide window and scrolls sideways | S | Built; manual checks left |
 | F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
 
 ## Feature plans
@@ -188,6 +189,36 @@ Priorities are a first guess, for you to reorder.
     would be useful.
   - Renaming a category (moving its folder and torrents): not in this feature.
 
+### F16: Compact torrent list
+
+- **The user sees:** no column headers; every other row tinted. Each torrent, laid out like
+  Transmission's list (a generic file icon on the left for now, no buttons):
+  - the name (cut off with an ellipsis, full name in the tooltip);
+  - in grey, `2.2 of 3.12 GB (70.57%) - 1 min., 30 sec. remaining` (time left only while
+    downloading); finished: `13.8 MB, uploaded 0 B`; still fetching metadata: `Magnetized
+    transfer`;
+  - a thick progress bar in the status colour (blue downloading, green seeding, grey
+    paused/checking/fetching, red error), which is how the status mainly shows;
+  - `Downloading from 56 peers`, `S: 300 L: 20` (connected peers; the swarm's seeders and
+    leechers from the trackers, `–` until one answers), and `Ratio: 0.43` at the right end, under
+    the bar's end (tooltip: how much was uploaded). The peer count and S/L have fixed widths, so
+    nothing moves as the numbers change. Other states: `Seeding to 1 peer`, `Paused` (with
+    S/L), `Checking`, `Fetching metadata…`, `Error: <message>` in red (cut off if it doesn't fit,
+    full text in the tooltip).
+  On the right, centred on the torrent: two fixed-width borderless columns, `↓ 10.3 MB/s` and
+  `↑ 0.0 KB/s` (grey while 0). A thin strip at the top of the list (stays while it scrolls)
+  shows each column's total over it; the speed totals moved there from the status bar (which
+  keeps peers). Selecting and the keyboard (Tab, Enter/Space) work as before. Fits any window
+  width: the name and status give way first.
+- **Changes:** `desktop/ui/index.html` (the table loses its `<thead>`, one cell per row; the
+  strip with the totals), `main.js` (`renderTorrents` builds each torrent; the column-resize
+  code goes; `formatBytes` shows three significant figures), `styles.css` (header,
+  resize-handle and column-width rules and the `--table-header*` variables go; the torrent
+  grid and the strip).
+- **Stays the same:** everything outside the list.
+- **Tests:** manual (see Manual checks).
+- **Open questions:** F4's "sort by any column" needs a sort menu instead of header clicks.
+
 Copy this template when a feature moves to Planned:
 
 ```markdown
@@ -211,6 +242,7 @@ Things no test covers, to try in the running app. Carried over from the 2026-12-
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).
 - [ ] B6: Start a torrent in the error state.
 - [ ] F15: in Settings → Categories, add Movies and TV Shows (Enter or Add), try a bad name (`a/b`) and a duplicate (`movies`), remove one; fold a category out and in (mouse, and Enter/Space on the row) and see its subfolders, or "No subcategories yet". In the Add dialog: no category row until there's a category; choose Movies, the subcategory field enables and suggests existing folders; type a new one (Dune), the "Saved in" line follows; a bad subcategory keeps the dialog open with a message. Add a magnet with only a category (several files: own folder) and one with a subcategory, and check the folders on disk and the details panel's Category row.
+- [ ] F16: in a narrow and a wide window (no sideways scroll; a long name and a long error end in an ellipsis, full text in the tooltip): each torrent shows the name, done of size (two-decimal percent, time left while downloading; size and uploaded when finished), the bar, and "Downloading from X peers"/"Seeding to X peers" with "S: … L: …" and the ratio at the right end; nothing on the status line moves as the counts change; the bar changes colour with the status (download, seed, pause, check, error); the ↓/↑ columns are centred on each torrent and line up under the strip's totals (also with a scrollbar); the strip stays while the list scrolls and hides with the list when Settings opens; a magnet still fetching metadata shows "Fetching metadata…" and "Magnetized transfer"; hover and selection show on tinted rows; select by click and by Tab + Enter/Space; open the details panel and collapse it (the tag sits over the list's bottom right); light and dark themes.
 - [ ] F14: select a torrent: its details show below the list and refresh every second; unselect it (click again) and the panel goes away. The header's button collapses the panel to a tag on the bottom right (the arrow flips) that expands it, and collapsed is remembered after a restart; switch tabs by click and with Left/Right (the settings page's tabs still work); select another torrent (the tab stays); remove the selected one while open; light and dark themes; a short window (list and panel scroll on their own) and a narrow one (the tab strip scrolls); Copy puts the info hash on the clipboard.
 
 ## Closed

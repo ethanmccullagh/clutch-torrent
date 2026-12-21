@@ -16,11 +16,6 @@
   --divider: #dfe3ee;
   --hover: rgb(31 79 216 / 0.05);
   --selected: rgb(31 79 216 / 0.12);
-  /* Torrent list, Material 3 roles: rows on `surface`; the column header row on a
-     surface-container-high tone with on-surface-variant text; its lines in outline-variant. */
-  --table-header: #e6e9f2;
-  --on-table-header: #434856;
-  --table-header-rule: #c4c8d4;
   --error: #b00020;
   --success: #2e7d32;
   --warning: #b26a00;
@@ -47,9 +42,6 @@
   --selected: rgb(143 169 242 / 0.18);
   /* Dark: the header row is surface-container-highest, lighter than both the rows and the
      app bar (surface-container), so it reads as its own band between them. */
-  --table-header: #30333c;
-  --on-table-header: #c4c7d2;
-  --table-header-rule: #474b57;
   --error: #cf6679;
   --success: #81c784;
   --warning: #ffb74d;
@@ -100,10 +92,6 @@ body {
 }
 .app-bar .button.text {
   color: var(--on-bar);
-}
-/* A toggle that's on: a blue icon, nothing around it. */
-.app-bar .button[aria-pressed="true"] {
-  color: var(--primary);
 }
 .app-bar .button.outlined {
   color: var(--on-bar);
@@ -184,140 +172,153 @@ table {
   width: 100%;
   border-collapse: collapse;
 }
-th,
 td {
-  padding: 0.6rem 0.75rem;
-  text-align: left;
+  padding: 0.45rem 0.75rem; /* the right padding is matched by .list-header */
   border-bottom: 1px solid var(--divider);
+}
+#torrents {
+  table-layout: fixed; /* so long names and lines are cut off instead of widening the list */
+}
+/* Every other row tinted, so the lines of each torrent read as one. Before the hover and
+   selected rules, which win over it. */
+tbody tr:nth-child(even) {
+  background: var(--background);
+}
+
+/* A torrent (main.js), three grid rows: the name and done of size; the bar; the status
+   line. The icon and the speed columns are centred on all three. */
+.torrent {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  line-height: 1.25;
+}
+.torrent-icon {
+  grid-row: 1 / -1;
+  width: 40px;
+  height: 40px;
+  fill: var(--on-surface-muted);
+  opacity: 0.7;
+}
+.torrent-top,
+.torrent-meta {
+  grid-column: 2;
+  min-width: 0;
+}
+.torrent-name,
+.torrent-amount {
+  display: block; /* the name is a span: ellipsis needs a block */
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-th {
+.torrent-name {
   font-weight: 500;
-  color: var(--on-table-header);
-  font-size: 0.8rem;
-  position: sticky;
-  top: 0;
-  background: var(--table-header);
-  /* The line is a shadow, not border-bottom: collapsed borders scroll away from sticky cells
-     in WebKit. So no border-bottom here, or there would be two lines. */
-  border-bottom: 0;
-  box-shadow: inset 0 -1px 0 var(--table-header-rule);
 }
-/* Column resize handles (main.js). */
-/* A line on each header's right edge: where its resize handle is. */
-th {
-  border-right: 1px solid var(--table-header-rule);
+.torrent-amount {
+  font-size: 0.78rem;
+  color: var(--on-surface-muted);
+  font-variant-numeric: tabular-nums;
 }
-.col-resizer {
-  position: absolute; /* th is sticky, so positioned */
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
-  touch-action: none;
+
+/* The status line (main.js): the status with the peer count, S/L, and the ratio at the
+   right end. The peer count and S/L have fixed widths ("999 peers",
+   "S: 9999 L: 9999", each with a gap), so nothing moves as the numbers change. Grey; only an
+   error is coloured (red), the bar carries the status colour otherwise. */
+.torrent-meta {
+  display: flex;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums; /* digits don't jitter as they change */
 }
-.col-resizer:hover,
-.col-resizer:focus-visible {
-  background: var(--divider);
-  outline: none;
+.torrent-meta.status:not(.error),
+.torrent-meta .meta-ratio {
+  color: var(--on-surface-muted);
 }
-/* Fixed column widths, so they don't jump as speeds and statuses change every second. Name
-   takes the rest of the width at startup; after that only the last column follows the window
-   (main.js). Content that doesn't
-   fit is cut off with an ellipsis. */
-#torrents {
-  table-layout: fixed;
-  /* Name gets at least ~12rem; narrower windows scroll sideways instead of squeezing it to a
-     letter per line. */
-  min-width: 70rem;
+.torrent-meta.status::before {
+  display: none; /* no status dot: the bar has the colour */
 }
-#torrents th,
-#torrents td {
+.torrent-meta > span {
+  flex: none;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#torrents th:nth-child(2) { width: 6rem; }     /* Size: "999.9 MB" */
-#torrents th:nth-child(3) { width: 9rem; }    /* Progress: the bar, its percentage inside */
-#torrents th:nth-child(4) { width: 8.75rem; }  /* Status: dot and "Downloading" */
-#torrents th:nth-child(5),
-#torrents th:nth-child(6) { width: 6.75rem; }  /* Down, Up: "999.9 KB/s" */
-#torrents th:nth-child(7),
-#torrents th:nth-child(8) { width: 4.5rem; }   /* Peers, Seeds */
-#torrents th:nth-child(9) { width: 5.25rem; }  /* Leeches */
-#torrents th:nth-child(10) { width: 4.5rem; }  /* Ratio */
-td.name {
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* The status gives way (cut off) in a narrow window; S/L and the ratio stay. */
+.torrent-meta > .meta-state {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-right: 0.75rem;
 }
-/* Everything is left aligned. Columns whose values are usually much narrower than the header
-   word (a few digits under "Leeches") indent the values a little, so they sit under the middle
-   of the header text rather than at its left edge. Cell padding is 0.75rem. */
-#torrents td:nth-child(7) { padding-left: 1.35rem; }  /* Peers */
-#torrents td:nth-child(8) { padding-left: 1.15rem; }  /* Seeds */
-#torrents td:nth-child(9) { padding-left: 1.6rem; }   /* Leeches */
-#torrents td:nth-child(10) { padding-left: 1rem; }    /* Ratio */
-/* Numbers: equal-width digits, so they don't jitter as they change. */
-.num {
+.meta-peers {
+  display: inline-block;
+  width: 9ch;
+}
+.meta-swarm {
+  width: 7rem;
+}
+.meta-ratio {
+  margin-left: auto; /* right end, under the bar's end */
+  padding-left: 0.75rem;
+}
+
+/* The two speed columns (down, up) and their header (.list-header) share these widths and
+   gap, and the same right padding (td), so they line up. Fixed widths, left aligned: nothing
+   moves as the values change, and the bars all end at the same place. */
+.torrent-columns,
+.list-header {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-tbody tr:hover {
-  background: var(--hover);
+.torrent-columns > span,
+.list-header > span {
+  width: 5.25rem; /* "↓ 1023 KB/s" in bold */
 }
-tbody tr[aria-selected="true"] {
-  background: var(--selected);
+.torrent-columns {
+  grid-column: 3;
+  grid-row: 1 / -1; /* centred on the whole torrent, like the icon */
+  margin-left: 0.5rem;
+  font-weight: 500;
 }
-tbody tr[tabindex] {
-  cursor: pointer;
+.torrent-columns .idle {
+  color: var(--on-surface-muted);
+  font-weight: 400;
 }
-tbody tr:focus-visible {
-  outline: 2px solid var(--secondary);
-  outline-offset: -2px;
-}
-/* Progress bar with the percentage inside (built in main.js). The fill is a full copy of the
-   bar in the status colour, clipped to the progress, so its label is drawn in --on-primary
-   over the fill and in --on-surface over the track. Not <progress>: it can't hold text. */
-.progress {
-  position: relative;
-  height: 1.25rem;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--divider);
+
+/* Progress bar (built in main.js): the fill, in the status colour, is clipped to the
+   progress. */
+tr {
   --fill: var(--primary);
 }
-.progress[data-status="seeding"] {
+tr[data-status="seeding"] {
   --fill: var(--success);
 }
-.progress[data-status="paused"],
-.progress[data-status="checking"] {
+tr[data-status="paused"],
+tr[data-status="checking"],
+tr[data-status="pending"] {
   --fill: var(--on-surface-muted);
 }
-.progress[data-status="error"] {
+tr[data-status="error"] {
   --fill: var(--error);
+}
+.progress {
+  position: relative;
+  grid-column: 2;
+  height: 8px;
+  margin: 0.3rem 0; /* even, so the bar stays centred */
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--divider);
 }
 .progress-fill {
   position: absolute;
   inset: 0;
   background: var(--fill);
   clip-path: inset(0 calc(100% - var(--progress)) 0 0);
-}
-.progress-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--on-surface);
-}
-.progress-fill .progress-label {
-  color: var(--on-primary);
-}
-/* Zero speeds and peers: present but quiet, so the active numbers stand out. */
-.zero {
-  color: var(--on-surface-muted);
 }
 /* A dot in the status colour, so states can be told apart at a glance. */
 .status::before {
@@ -743,6 +744,22 @@ tbody tr:focus-visible {
 [role="tabpanel"] > :first-child,
 [role="tabpanel"] > form > :first-child {
   margin-top: 0;
+}
+
+/* ---- List header: a thin strip at the top of the list, totals over the end columns ---- */
+.list-header {
+  position: sticky; /* stays while the list scrolls */
+  top: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  padding: 0.2rem 0.75rem; /* the right padding of #torrents td */
+  background: var(--background);
+  border-bottom: 1px solid var(--divider);
+  color: var(--on-surface-muted);
+}
+.list-header span span {
+  color: var(--on-surface);
+  font-weight: 500;
 }
 
 /* ---- Status bar ---- */

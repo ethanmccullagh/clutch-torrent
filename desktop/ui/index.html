@@ -79,36 +79,14 @@
 
     <main id="torrents-view">
       <div id="torrent-list" class="torrent-list">
-      <!-- A grid so rows can be selected (click, or Enter/Space on a focused row). -->
+      <!-- Headers of the two columns at the end of each torrent, with the totals (main.js). -->
+      <div class="list-header" aria-live="polite">
+        <span title="Total download speed">↓ <span id="total-down">0 B/s</span></span>
+        <span title="Total upload speed">↑ <span id="total-up">0 B/s</span></span>
+      </div>
+      <!-- A grid so rows can be selected (click, or Enter/Space on a focused row). One cell per
+           row, three lines in it (main.js). -->
       <table id="torrents" role="grid" aria-label="Torrents">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col" class="num">Size</th>
-            <th scope="col">Progress</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="num">Down</th>
-            <th scope="col" class="num">Up</th>
-            <th scope="col" class="num">Peers</th>
-            <th
-              scope="col"
-              class="num"
-              title="Seeders in the swarm, as the trackers report them"
-            >
-              Seeds
-            </th>
-            <th
-              scope="col"
-              class="num"
-              title="Leechers in the swarm, as the trackers report them"
-            >
-              Leeches
-            </th>
-            <th scope="col" class="num" title="Uploaded ÷ size, all time">
-              Ratio
-            </th>
-          </tr>
-        </thead>
         <tbody id="torrent-rows"></tbody>
       </table>
       <p id="empty" class="empty">
@@ -641,8 +619,6 @@
             /></svg></span
         ><span id="total-peers">0</span></span
       >
-      <span>↓ <span id="total-down">0 B/s</span></span>
-      <span>↑ <span id="total-up">0 B/s</span></span>
     </footer>
 
     <div id="snackbar" class="snackbar" role="status" hidden></div>
