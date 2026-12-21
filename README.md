@@ -4,7 +4,7 @@
 
 <h1 align="center">Clutch</h1>
 
-<p align="center">A torrent client based on <a href="https://github.com/ikatson/rqbit">rqbit</a> with its own built-in VPN connection.</p>
+<p align="center">Torrent client based on <a href="https://github.com/ikatson/rqbit">rqbit</a> with a built-in VPN connection.</p>
 
 - **No IP Leaks:** Always on VPN that captures all traffic without needing another app or an interface binding.
 - **Split Tunnel:** Isolated VPN tunnel that doesn't touch anything else on your machine.
