@@ -782,11 +782,6 @@ $("open-settings").addEventListener("click", async () => {
   }
   savedProxyPort = settings.proxyPort;
   $("proxy-port").value = settings.proxyPort;
-  $("proxy-port-active").textContent = settings.activeProxyPort
-    ? `In use now: ${settings.activeProxyPort}.`
-    : settings.activeVpnMode
-      ? "No port is in use now, so the torrent engine is off."
-      : "Not in use: VPN mode is off.";
   $("vpn-mode").checked = settings.vpnMode;
   categories = settings.categories;
   defaultCategory = settings.defaultCategory;
@@ -1104,27 +1099,40 @@ async function addTorrent({ name, args }, category, subcategory) {
 // ---- WireGuard profiles (VPN tab) ----
 // Each: { id, name, address, dns, publicKey, endpoint, keyStore: "keyring" | "file" }
 let profiles = [];
-let connected = false;
+let activeProfile = null; // the chosen one (settings.activeProfile), if any
 let vpnMode = true; // of this run (from the status)
 
-// `selected`: the id to select, else the current choice is kept if it still exists.
-const profileDropdown = dropdown($("profile"), $("profile-options"), () => {});
-function showProfiles(settings, selected = profileDropdown.value) {
+// Picking a profile uses it from now on: Clutch reconnects with it.
+const profileDropdown = dropdown($("profile"), $("profile-options"), (id) => {
+  if (id) chooseProfile(id);
+});
+// Shows the chosen profile; with none chosen (the one in use was deleted), "Choose a profile".
+function showProfiles(settings) {
   profiles = settings.profiles;
+  activeProfile = profiles.some((p) => p.id === settings.activeProfile)
+    ? settings.activeProfile
+    : null;
   const options = profiles.map((p) => ({ value: p.id, label: `${p.name} (${p.endpoint})` }));
   if (!options.length) options.push({ value: "", label: "No profiles: import a WireGuard config" });
+  else if (!activeProfile) options.unshift({ value: "", label: "Choose a profile" });
   profileDropdown.setOptions(options);
-  // Like a <select>: the first one unless the given one still exists.
-  profileDropdown.select(profiles.some((p) => p.id === selected) ? selected : options[0].value);
+  profileDropdown.select(activeProfile ?? "");
   updateProfileControls();
 }
 
 function updateProfileControls() {
   const none = profiles.length === 0;
-  $("profile").disabled = connected || none; // switching needs a disconnect
-  $("open-delete-profile").disabled = connected || none;
-  $("start").disabled = connected || none || !vpnMode;
+  $("profile").disabled = none; // with VPN mode off, a choice is only saved
+  $("open-delete-profile").disabled = !activeProfile; // deletes the one shown, the chosen one
+  $("port-forwarding").disabled = !activeProfile;
   $("vpn-mode-off").hidden = vpnMode;
+}
+
+async function chooseProfile(id) {
+  activeProfile = id;
+  updateProfileControls();
+  await callBridge("choose_vpn_profile", { profileId: id, portForwarding: $("port-forwarding").checked });
+  showProfiles(await invoke("get_settings")); // drops "Choose a profile"
 }
 
 $("open-import").addEventListener("click", () => {
@@ -1144,7 +1152,7 @@ async function importProfile(args) {
   try {
     const settings = await invoke("import_profile", args);
     $("import-dialog").close();
-    showProfiles(settings, settings.profiles.at(-1).id);
+    showProfiles(settings); // the first one is chosen, and Clutch connects with it
     notify(`Profile ${args.name} imported.`);
   } catch (error) {
     if (error.kind === "keyringUnavailable") {
@@ -1172,8 +1180,12 @@ $("open-delete-profile").addEventListener("click", () => {
   const profile = profiles.find((p) => p.id === profileDropdown.value);
   if (!profile) return;
   const where = profile.keyStore === "file" ? "the key file" : "the system keyring";
+  const inUse =
+    profile.id === activeProfile && vpnMode
+      ? " It's in use: the VPN disconnects, and torrents stay stopped until you choose another profile."
+      : "";
   $("delete-profile-text").textContent =
-    `${profile.name} and its private key in ${where} will be deleted.`;
+    `${profile.name} and its private key in ${where} will be deleted.${inUse}`;
   $("delete-profile-error").textContent = "";
   $("delete-profile-dialog").showModal();
 });
@@ -1209,7 +1221,13 @@ function showStatus(status) {
   globe.title = `${CONNECTION_LABELS[status.connection]}: ${status.connectionReason}`;
   globe.setAttribute("aria-label", `Connection: ${globe.title}`);
   $("dht-nodes").textContent = status.dhtNodes ?? "off";
-  $("vpn-state").textContent = status.running ? "Connected" : vpnMode ? "Disconnected" : "Off";
+  $("vpn-state").textContent = status.running
+    ? "Connected"
+    : !vpnMode
+      ? "Off"
+      : status.hasProfile
+        ? "Connecting…"
+        : "No profile";
   $("vpn-icon").classList.toggle("on", status.running);
   $("vpn-icon").classList.toggle("off", !vpnMode);
   // Forwarded port, after the VPN state: only while connected with port forwarding on (granted,
@@ -1222,10 +1240,7 @@ function showStatus(status) {
       ? String(status.publicTcpPort)
       : `TCP ${status.publicTcpPort}, UDP ${status.publicUdpPort}`;
   $("forwarded").title = status.forwardingError ? `Retrying: ${status.forwardingError}` : "";
-  $("stop").disabled = !status.running;
-  connected = status.running;
   updateProfileControls();
-  $("port-forwarding").disabled = status.running;
 }
 
 async function callBridge(command, args) {
@@ -1238,15 +1253,11 @@ async function callBridge(command, args) {
   }
 }
 
-$("connection-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  $("start").disabled = true; // connecting takes a moment (handshake, port mapping)
-  callBridge("start_bridge", {
-    profileId: profileDropdown.value,
-    portForwarding: $("port-forwarding").checked,
-  });
+$("connection-form").addEventListener("submit", (event) => event.preventDefault()); // nothing to submit
+// Port forwarding is part of the connection: changing it reconnects.
+$("port-forwarding").addEventListener("change", () => {
+  if (activeProfile) chooseProfile(activeProfile);
 });
-$("stop").addEventListener("click", () => callBridge("stop_bridge"));
 
 // Run `task` `ms` after the last run finished, so calls held up by a connect or an engine
 // restart don't pile up and then all return at once.
@@ -1267,7 +1278,7 @@ every(1000, refreshDetails); // does nothing while nothing is selected or it's c
 every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.
 invoke("get_settings").then((settings) => {
-  showProfiles(settings, settings.activeProfile);
+  showProfiles(settings);
   $("port-forwarding").checked = settings.portForwarding;
 }, () => {}); // settings can't be read: bridge_status says so below
 // Waits until the startup auto-connect has finished.

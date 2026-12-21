@@ -36,7 +36,7 @@ From the 2026-12-17 review of the whole app and bridge at `54f11f1`, unless note
 | C1 | Medium | Bridge | A UDP ASSOCIATE resolves hostnames inside its relay loop (`socks5.rs`, `udp_associate`), so one slow DNS lookup holds up every datagram of that association (the DHT and UDP trackers share it) until smoltcp gives up. Resolve in a separate task, then send. | Idea |
 | C2 | Low | Repo | `profile.json.gz`, a 95 KB profiler dump, was committed in `f1b156c`. Remove it and add it to `.gitignore`. | Idea |
 | C3 | Low | Bridge | `wireguard.rs` still has commented-out debug `println!`s, and prints "wrong endpoint" on stdout for every stray packet. Delete the comments, and only print that line with `TRACE_PACKETS`. | Idea |
-| C4 | Low | App | `watch_bridge` checks every second whether a part of the bridge stopped. `Bridge::wait` could make it event-driven (the tunnel tasks would need to be awaited too). | Idea |
+| C4 | Low | App | `keep_connected` checks every second whether a part of the bridge stopped. `Bridge::wait` could make it event-driven (the tunnel tasks would need to be awaited too). | Idea |
 | C5 | Low | Bridge | The engine→tunnel channel (`vpn_sender`) is unbounded, so memory grows without limit if UDP sends stall. A bounded channel would drop packets instead, which TCP recovers from. | Idea |
 | C6 | Low | Tests | `torrents::tests::downloads_through_vpn_without_leaks` lists sockets with `ss`, which is Linux only, so it always fails on macOS (found 2026-12-18). Use `lsof -i -n -P -a -p <pid>` on macOS. | Idea |
 
@@ -46,7 +46,7 @@ Priorities are a first guess, for you to reorder.
 
 | ID | Priority | Feature | Why | Size | Status |
 |---|---|---|---|---|---|
-| F1 | High | Reconnect the VPN automatically after the bridge fails or the handshake goes stale, with backoff | Today a failure stops every torrent until the user reconnects in Settings | M | Idea |
+| F1 | High | Keep the VPN connected by itself in VPN mode: no Connect/Disconnect buttons, reconnect with backoff after a failed connect or a failed bridge, reconnect at once when the profile or port forwarding changes | Today a failure stops every torrent until the user reconnects in Settings, and VPN mode could be on with the VPN disconnected by hand | M | Done (not committed yet) |
 | F2 | High | Remove a torrent and delete its files, with a confirmation | Remove keeps the files, and there is no way to delete them from Clutch | S | Idea |
 | F3 | High | Torrent details controls: choose which files to download, file priority, per-peer list (builds on F14's panel) | No way to control what a torrent downloads | L | Idea |
 | F4 | Medium | Select several torrents, sort by any column, filter and search | Clumsy with many torrents (one selection, no sorting) | M | Idea |
@@ -62,6 +62,7 @@ Priorities are a first guess, for you to reorder.
 | F15 | High | Categories: pick one when adding a torrent (each a folder in the downloads folder), with subcategories typed on the fly (`Movies/Dune`) | Everything lands in one folder; sorting by hand afterwards | M | In progress |
 | F16 | Medium | Compact torrent list like Transmission's: no columns; each torrent is a name, done of size and time left, a thick status-coloured bar, and status, peers and speeds | The ten-column table needs a wide window and scrolls sideways | S | Built; manual checks left |
 | F13 | Later | IPv6 through the tunnel | IPv6-only peers are skipped; smoltcp panics when sending from IPv6, so it needs care | L | Idea |
+| F17 | Medium | Material 3 styling across the whole UI, in the colours of `desktop/ui/theme/material-theme.json` | The UI mixed Material 2 parts (uppercase buttons, focus rings on fields) with ad-hoc colours | M | Done (not committed yet) |
 
 ## Feature plans
 
@@ -219,6 +220,40 @@ Priorities are a first guess, for you to reorder.
 - **Tests:** manual (see Manual checks).
 - **Open questions:** F4's "sort by any column" needs a sort menu instead of header clicks.
 
+### F17: Material 3 styling
+
+- **The user sees:** the same layout, styled as Material 3 in the theme file's colours. No icon backgrounds (no circles behind the torrent or toolbar icons).
+  - Surfaces by role: list `surface`; app bar and status bar `surface-container`; details panel `surface-container-low`; menus `surface-container`; dialogs `surface-container-high`.
+  - State layers on everything you can click: 8% on hover, 10% when pressed, in the content colour; 3px `secondary` focus rings.
+  - Buttons: filled, outlined and text buttons in sentence case, fully rounded; icon buttons with a rounded-square hover layer.
+  - Fields and drop-downs: outlined text fields (`outline`, `primary` and 2px when focused). Menus with elevation 2, the selected item `secondary-container`.
+  - Settings navigation: drawer items, the active one `secondary-container`. Details tabs: primary tabs (`primary` label and a 3px indicator).
+  - Switches at Material 3 size and colours; progress tracks `secondary-container`; dialogs with 28px corners and a 32% scrim; elevation shadows and the scrim from the theme's `shadow` and `scrim`.
+- **Changes:** `desktop/ui/styles.css` only.
+- **Stays the same:** layout, sizes of the torrent rows, status colours (green and orange are not in the theme file, kept), the collapsed details tag in `primary`.
+- **Tests:** manual, with `scripts/ui-mock.sh` in both themes (list, details, settings, Add dialog).
+- **Open questions:** none.
+
+### F1: VPN connected by itself in VPN mode
+
+- **The user sees:** no Connect or Disconnect buttons in Settings → VPN. In VPN mode Clutch is always connected or connecting; torrents stay stopped meanwhile (as now, the kill switch).
+  - **Status bar:** Connected; Connecting… (with the last error in the snackbar); No profile (nothing to connect with); Off (VPN mode off).
+  - **Profile:** choosing another profile reconnects with it at once. The first profile imported is chosen and connects. Deleting the profile in use is allowed: the VPN drops and the drop-down says "Choose a profile" until one is chosen.
+  - **Port forwarding:** changing it reconnects at once.
+- **Changes:**
+  - `main.rs`: `watch_bridge` becomes `keep_connected`, which reconnects after a failed bridge or a failed connect, with growing waits (2 s doubling to 60 s, forever). The startup connect stays as it is, and its failure starts the waits.
+  - `start_bridge` and `stop_bridge` give way to `choose_vpn_profile(profile_id, port_forwarding)`, which saves both, disconnects and connects at once.
+  - `import_profile` makes the new profile active if none is. `delete_profile` may delete the active one, after disconnecting.
+  - `Status` gains `has_profile`.
+  - `desktop/ui`: buttons removed, the drop-down and checkbox call `choose_vpn_profile`, hints reworded. Also `desktop/mock/mock.js`, README.
+- **Stays the same:**
+  - VPN mode is read once at startup, and with it off nothing connects.
+  - Kill switch: the proxy port is held, refused while not connected.
+  - Unreadable settings: nothing connects.
+  - `Engine::run` stops the old session first. Torrents stop before the bridge on every disconnect.
+- **Tests:** `cargo build -p clutch`, `cargo test -p clutch`; manual (see Manual checks).
+- **Open questions:** a stale handshake still counts as connected (nothing gets through, so it's safe); reconnecting on that too is left for later.
+
 Copy this template when a feature moves to Planned:
 
 ```markdown
@@ -236,7 +271,7 @@ Copy this template when a feature moves to Planned:
 Things no test covers, to try in the running app. Carried over from the 2026-12-10 review.
 
 - [ ] VPN mode: turn it off and restart, then turn it on and restart. The status bar should say "VPN: Off", then connect.
-- [ ] Disconnect the VPN while a torrent runs: the list is replaced by a message saying why torrents are off.
+- [ ] Choose another profile while a torrent runs: the list says why torrents are off, then they resume on the new connection. Delete the profile in use: torrents stay off, the drop-down says "Choose a profile". Cut the network: the status bar shows Connecting… and it reconnects when the network is back.
 - [ ] Add a magnet, then change Maximum peers while it loads: it still appears (no test covers the retry).
 - [ ] Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - [ ] Make the bridge fail on its own: torrents stop and a message is shown. Hard to trigger by hand. If this is broken the screen is confusing, but the IP is not exposed (traffic has nowhere else to go).

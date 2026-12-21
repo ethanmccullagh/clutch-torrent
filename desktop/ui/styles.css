@@ -1,58 +1,87 @@
-/* Material-style palettes built from the logo's blue (#1f4fd8, icons/clutch-logo.svg), picked
-   by `data-theme` on <html> (see theme.js). Swap these to retheme. */
+/* Material 3 colour roles, copied from the Material Theme Builder export in
+   theme/material-theme.json (its light and dark schemes), picked by `data-theme` on <html>
+   (see theme.js). Where each is used, as in Material 3:
+   surface-container-lowest: the torrent list. surface: the settings page. surface-container:
+   the app bar and the status bar (top and bottom app bars), menus. surface-container-low: the
+   details panel (a bottom sheet).
+   surface-container-high: dialogs. surface-container-highest: text fields, progress tracks.
+   secondary-container: the selected torrent and settings tab. secondary: focus rings.
+   outline-variant: dividers. outline: button and switch outlines. inverse-surface: the
+   snackbar. */
 :root {
-  --radius: 4px;
+  /* Material 3 shapes. */
+  --radius: 4px; /* extra small: fields, menus, the snackbar, the progress bar */
+  --radius-medium: 12px; /* boxes inside dialogs */
+  --radius-large: 28px; /* dialogs (extra large) */
+  --radius-full: 999px; /* buttons, navigation items */
+  /* Elevation 2 (menus) and 3 (dialogs, the snackbar), from the theme's shadow colour. */
+  --elevation-2: 0 1px 2px color-mix(in srgb, var(--shadow) 30%, transparent),
+    0 2px 6px 2px color-mix(in srgb, var(--shadow) 15%, transparent);
+  --elevation-3: 0 1px 3px color-mix(in srgb, var(--shadow) 30%, transparent),
+    0 4px 8px 3px color-mix(in srgb, var(--shadow) 15%, transparent);
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --primary: #1f4fd8;
-  --primary-hover: #183ead;
-  --on-primary: #ffffff;
-  --secondary: #7f9deb; /* focus rings: a tint, so it shows against primary buttons too */
-  --background: #f4f6fb;
-  --surface: #ffffff;
-  --on-surface: #1b1f2a;
-  --on-surface-muted: #5a6072;
-  --divider: #dfe3ee;
-  --hover: rgb(31 79 216 / 0.05);
-  --selected: rgb(31 79 216 / 0.12);
-  --error: #b00020;
+  --primary: #276389;
+  --on-primary: #FFFFFF;
+  --secondary: #50606E;
+  --secondary-container: #D3E5F5;
+  --on-secondary-container: #384956;
+  --surface: #F7F9FF;
+  --surface-container-lowest: #FFFFFF;
+  --surface-container-low: #F1F4F9;
+  --surface-container: #EBEEF3;
+  --surface-container-high: #E5E8ED;
+  --surface-container-highest: #E0E3E8;
+  --on-surface: #181C20;
+  --on-surface-variant: #41474D;
+  --outline: #72787E;
+  --outline-variant: #C1C7CE;
+  --inverse-surface: #2D3135;
+  --inverse-on-surface: #EEF1F6;
+  --error: #BA1A1A;
+  --shadow: #000000;
+  --scrim: #000000;
+  /* Not Material roles: the file has no green or orange, so these are kept from before. */
   --success: #2e7d32;
   --warning: #b26a00;
-  /* Light theme: the app bar is primary-coloured, with white buttons on it. */
-  --bar: var(--primary);
-  --on-bar: var(--on-primary);
-  --bar-outline: rgb(255 255 255 / 0.7);
 }
 /* Dark is the default: plain :root here, so it also applies before theme.js runs. */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* A lighter tint of the logo blue: #1f4fd8 itself is too dark to read on a dark surface. */
-  --primary: #8fa9f2;
-  --primary-hover: #b0c3f6;
-  --on-primary: #0a1a47;
-  --secondary: #c3d1f8;
-  --background: #121318;
-  --surface: #1d1f26;
-  --on-surface: #e4e6ee;
-  --on-surface-muted: #a0a5b4;
-  --divider: #30333d;
-  --hover: rgb(143 169 242 / 0.08);
-  --selected: rgb(143 169 242 / 0.18);
-  /* Dark: the header row is surface-container-highest, lighter than both the rows and the
-     app bar (surface-container), so it reads as its own band between them. */
-  --error: #cf6679;
+  --primary: #96CDF8;
+  --on-primary: #00344E;
+  --secondary: #B7C9D9;
+  --secondary-container: #384956;
+  --on-secondary-container: #D3E5F5;
+  --surface: #101417;
+  --surface-container-lowest: #0B0F12;
+  --surface-container-low: #181C20;
+  --surface-container: #1C2024;
+  --surface-container-high: #262A2E;
+  --surface-container-highest: #313539;
+  --on-surface: #E0E3E8;
+  --on-surface-variant: #C1C7CE;
+  --outline: #8B9198;
+  --outline-variant: #41474D;
+  --inverse-surface: #E0E3E8;
+  --inverse-on-surface: #2D3135;
+  --error: #FFB4AB;
+  --shadow: #000000;
+  --scrim: #000000;
+  /* Not Material roles: the file has no green or orange, so these are kept from before. */
   --success: #81c784;
   --warning: #ffb74d;
-  /* Dark theme: Material uses a surface-container app bar instead of a bright one. */
-  --bar: #22252d;
-  --on-bar: var(--on-surface);
-  --bar-outline: #5a5f6e;
 }
 
 * {
   box-sizing: border-box;
+  /* Material 3 state layers: the content colour over the container, 8% on hover, 10%
+     pressed. Rules set --state to their content colour. Here, not on :root, so each element
+     works them out from its own --state. */
+  --hover: color-mix(in srgb, var(--state, var(--on-surface)) 8%, transparent);
+  --pressed: color-mix(in srgb, var(--state, var(--on-surface)) 10%, transparent);
 }
 /* The hidden attribute wins over display rules like .toolbar's flex. */
 [hidden] {
@@ -70,7 +99,7 @@ body {
   margin: 0;
   display: flex;
   flex-direction: column;
-  background: var(--background);
+  background: var(--surface);
   color: var(--on-surface);
   font: 14px/1.4 Roboto, system-ui, sans-serif;
 }
@@ -80,9 +109,9 @@ body {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 0.5rem;
-  background: var(--bar);
-  color: var(--on-bar);
+  padding: 0.5rem 1rem; /* the buttons in from the window's edges */
+  background: var(--surface-container); /* a top app bar, over the list's lowest step */
+  color: var(--on-surface);
 }
 .actions {
   display: flex;
@@ -90,51 +119,56 @@ body {
   gap: 0.5rem;
   margin-left: auto; /* pushed to the right end of the bar */
 }
-.app-bar .button.text {
-  color: var(--on-bar);
-}
-.app-bar .button.outlined {
-  color: var(--on-bar);
-  border-color: var(--bar-outline);
+.app-bar .button.icon-only {
+  color: var(--on-surface-variant); /* Material 3: app bar action icons */
+  --state: var(--on-surface-variant);
 }
 
-/* ---- Buttons ---- */
+/* ---- Buttons: Material 3 filled (.contained), outlined and text buttons ---- */
 .button {
-  border-radius: var(--radius);
-  padding: 0.45rem 1rem;
+  min-height: 2.5rem;
+  padding: 0 1.5rem;
   font: inherit;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.007em; /* label large: sentence case */
   cursor: pointer;
   border: 1px solid transparent;
+  border-radius: var(--radius-full);
   background: none;
+  --state: var(--primary);
 }
 .button.contained {
   background: var(--primary);
   color: var(--on-primary);
+  --state: var(--on-primary);
 }
-.button.contained:hover {
-  background: var(--primary-hover);
+/* The state layer goes over the button's own fill, so it works on every kind. */
+.button:hover:enabled {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.button:active:enabled {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
 }
 .button.outlined {
-  border-color: var(--divider);
+  border-color: var(--outline);
   color: var(--primary);
 }
 .button.text {
   color: var(--primary);
-  padding: 0.45rem 0.5rem;
+  padding: 0 0.75rem;
 }
 .button:disabled,
 .dropdown-button:disabled,
 input:disabled {
-  opacity: 0.4;
+  opacity: 0.38; /* Material's disabled content */
   cursor: default;
 }
+/* Material 3 focus indicator: 3px in secondary, outside the control. */
 .button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--secondary);
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+input[type="file"]:focus-visible {
+  outline: 3px solid var(--secondary);
   outline-offset: 2px;
 }
 
@@ -148,9 +182,13 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
   padding: 0;
+  border-radius: var(--radius-medium); /* the hover layer: a rounded square, not a circle */
+  color: var(--on-surface-variant);
+  --state: var(--on-surface-variant);
 }
 /* Whole pixels at the icons' design size (24px grid): fractional sizes blur the edges. */
 .icon-only svg {
@@ -165,7 +203,7 @@ main {
   flex: 1;
   min-height: 0; /* a flex item would otherwise grow to its content and push the page */
   overflow: auto;
-  scrollbar-color: var(--on-surface-muted) var(--surface);
+  scrollbar-color: var(--on-surface-variant) var(--surface);
   background: var(--surface); /* fills the window between the app bar and the status bar */
 }
 table {
@@ -173,18 +211,34 @@ table {
   border-collapse: collapse;
 }
 td {
-  padding: 0.45rem 0.75rem; /* the right padding is matched by .list-header */
-  border-bottom: 1px solid var(--divider);
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--outline-variant);
+}
+/* Material 3 list items: a state layer on hover, secondary-container when selected. */
+tbody tr:hover {
+  background: var(--hover);
+}
+tbody tr:active {
+  background: var(--pressed);
+}
+tbody tr[aria-selected="true"] {
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+  --state: var(--on-secondary-container);
+}
+tbody tr[aria-selected="true"]:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+tbody tr[tabindex] {
+  cursor: pointer;
+}
+tbody tr:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: -3px;
 }
 #torrents {
   table-layout: fixed; /* so long names and lines are cut off instead of widening the list */
 }
-/* Every other row tinted, so the lines of each torrent read as one. Before the hover and
-   selected rules, which win over it. */
-tbody tr:nth-child(even) {
-  background: var(--background);
-}
-
 /* A torrent (main.js), three grid rows: the name and done of size; the bar; the status
    line. The icon and the speed columns are centred on all three. */
 .torrent {
@@ -199,8 +253,7 @@ tbody tr:nth-child(even) {
   grid-row: 1 / -1;
   width: 40px;
   height: 40px;
-  fill: var(--on-surface-muted);
-  opacity: 0.7;
+  fill: var(--on-surface-variant); /* Material 3 list leading icon */
 }
 .torrent-top,
 .torrent-meta {
@@ -219,7 +272,7 @@ tbody tr:nth-child(even) {
 }
 .torrent-amount {
   font-size: 0.78rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
 
@@ -235,7 +288,7 @@ tbody tr:nth-child(even) {
 }
 .torrent-meta.status:not(.error),
 .torrent-meta .meta-ratio {
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .torrent-meta.status::before {
   display: none; /* no status dot: the bar has the colour */
@@ -263,19 +316,16 @@ tbody tr:nth-child(even) {
   padding-left: 0.75rem;
 }
 
-/* The two speed columns (down, up) and their header (.list-header) share these widths and
-   gap, and the same right padding (td), so they line up. Fixed widths, left aligned: nothing
-   moves as the values change, and the bars all end at the same place. */
-.torrent-columns,
-.list-header {
+/* The two speed columns (down, up). Fixed widths, left aligned: nothing moves as the values
+   change, and the bars all end at the same place. */
+.torrent-columns {
   display: flex;
   gap: 0.5rem;
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.torrent-columns > span,
-.list-header > span {
+.torrent-columns > span {
   width: 5.25rem; /* "↓ 1023 KB/s" in bold */
 }
 .torrent-columns {
@@ -285,7 +335,7 @@ tbody tr:nth-child(even) {
   font-weight: 500;
 }
 .torrent-columns .idle {
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
   font-weight: 400;
 }
 
@@ -300,7 +350,7 @@ tr[data-status="seeding"] {
 tr[data-status="paused"],
 tr[data-status="checking"],
 tr[data-status="pending"] {
-  --fill: var(--on-surface-muted);
+  --fill: var(--outline);
 }
 tr[data-status="error"] {
   --fill: var(--error);
@@ -310,9 +360,13 @@ tr[data-status="error"] {
   grid-column: 2;
   height: 8px;
   margin: 0.3rem 0; /* even, so the bar stays centred */
-  border-radius: 4px;
+  border-radius: var(--radius);
   overflow: hidden;
-  background: var(--divider);
+  background: var(--secondary-container); /* Material 3 progress track */
+}
+/* On the selected torrent the track would vanish into the row's own secondary-container. */
+tr[aria-selected="true"] .progress {
+  background: var(--surface-container-highest);
 }
 .progress-fill {
   position: absolute;
@@ -341,7 +395,7 @@ tr[data-status="error"] {
 .status.pending,
 .status.checking,
 .status.paused {
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .status.error {
   color: var(--error);
@@ -350,7 +404,7 @@ tr[data-status="error"] {
 .empty {
   padding: 3rem 1rem;
   text-align: center;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 
 /* ---- Drop-down (main.js): a button and a listbox, themed, instead of a native <select> ---- */
@@ -358,19 +412,20 @@ tr[data-status="error"] {
   position: relative;
 }
 /* Looks like a text box, with a chevron on the right. */
+/* A block, not flex, so a long choice ends in "…" before the chevron (text in a flex box
+   isn't cut off); the line height centres it in the field. */
 .dropdown-button {
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
+  display: block;
   width: 100%;
   height: 2.35rem;
-  padding: 0 2rem 0 0.5rem;
+  padding: 0 2rem 0 0.75rem;
   font: inherit;
-  line-height: 1.4;
+  line-height: calc(2.35rem - 2px); /* the height less the borders */
   text-align: left;
   color: var(--on-surface);
-  background: var(--surface);
-  border: 1px solid var(--divider);
+  background: transparent; /* an outlined field, like the text boxes */
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
@@ -384,17 +439,19 @@ tr[data-status="error"] {
   top: calc(50% - 9px);
   width: 18px; /* whole pixels: fractional sizes blur */
   height: 18px;
-  background: var(--on-surface-muted); /* the mask makes this the chevron's colour */
+  background: var(--on-surface-variant); /* the mask makes this the chevron's colour */
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .dropdown-button:hover:enabled {
-  border-color: var(--on-surface-muted);
+  border-color: var(--on-surface);
 }
+/* Focused or open: the outline turns primary and 2px, as for the text boxes. */
 .dropdown-button:focus-visible,
 .dropdown-button[aria-expanded="true"] {
-  outline: 2px solid var(--secondary);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 .dropdown-options {
   /* Fixed, placed by main.js against the button: not clipped by a dialog's scrolling area. */
@@ -405,13 +462,13 @@ tr[data-status="error"] {
   margin: 0;
   padding: 0.25rem 0;
   list-style: none;
-  background: var(--surface);
-  border: 1px solid var(--divider);
+  background: var(--surface-container); /* a Material 3 menu */
+  border: 0;
   border-radius: var(--radius);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3); /* like the dialogs' */
+  box-shadow: var(--elevation-2);
 }
 .dropdown-options [role="option"] {
-  padding: 0.45rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -422,24 +479,37 @@ tr[data-status="error"] {
   background: var(--hover);
 }
 .dropdown-options [aria-selected="true"] {
-  color: var(--primary);
-  font-weight: 500;
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+}
+.dropdown-options [aria-selected="true"].active {
+  background-image: linear-gradient(var(--hover), var(--hover));
 }
 
 /* ---- Categories (F15): the list in Settings → Categories ---- */
+/* A box of its own that scrolls once it's full, so a long list doesn't push the rest down. */
 .category-list {
   list-style: none;
+  max-height: 16rem;
+  overflow-y: auto;
+  overflow-x: hidden; /* long names are cut off, like the rest of the settings */
   margin: 0.75rem 0 0;
   padding: 0;
-  border-top: 1px solid var(--divider);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-medium);
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
+}
+.category-list > li:last-child {
+  border-bottom: 0;
 }
 .category-list > li {
   display: flex;
   align-items: flex-start; /* Remove stays by the name when the folder is open */
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.15rem 0;
-  border-bottom: 1px solid var(--divider);
+  padding: 0.15rem 0.25rem 0.15rem 0.75rem; /* in the rows, so the lines between them span the box */
+  border-bottom: 1px solid var(--outline-variant);
 }
 .category-list details {
   flex: 1;
@@ -450,10 +520,10 @@ tr[data-status="error"] {
   margin-left: -0.75rem; /* close to Remove, which the row's gap would push away */
 }
 .category-list .category-default svg {
-  fill: var(--divider);
+  fill: var(--outline-variant);
 }
 .category-list .category-default:hover svg {
-  fill: var(--on-surface-muted);
+  fill: var(--on-surface-variant);
 }
 .category-list .category-default[aria-pressed="true"] svg {
   fill: var(--primary);
@@ -473,20 +543,20 @@ tr[data-status="error"] {
 .category-list summary::before {
   content: "▸";
   width: 1rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .category-list details[open] > summary::before {
   content: "▾";
 }
 .category-list summary:focus-visible {
-  outline: 2px solid var(--secondary);
+  outline: 3px solid var(--secondary);
   outline-offset: 2px;
 }
 .category-list svg {
   flex-shrink: 0;
   width: 18px; /* whole pixels: fractional sizes blur */
   height: 18px;
-  fill: var(--on-surface-muted);
+  fill: var(--on-surface-variant);
 }
 .category-subs {
   list-style: none;
@@ -501,10 +571,10 @@ tr[data-status="error"] {
 }
 .category-none {
   padding: 0.2rem 0;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .category-list > .category-none {
-  padding: 0.6rem 0; /* the height of a category row */
+  padding: 0.6rem 0.75rem; /* the height of a category row, and its left padding */
 }
 
 /* ---- Details panel (F14): below the list, which shortens to make room ---- */
@@ -514,17 +584,20 @@ tr[data-status="error"] {
   overflow: hidden; /* the list and the panel scroll on their own */
   position: relative; /* for the collapsed panel's tag */
 }
+/* The lowest surface step, so the app bar and the details panel stand apart from it. */
 .torrent-list {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  scrollbar-color: var(--on-surface-muted) var(--surface);
+  background: var(--surface-container-lowest);
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-lowest);
 }
 .details {
   flex: 0 0 40%;
   overflow-y: auto;
-  scrollbar-color: var(--on-surface-muted) var(--surface);
-  border-top: 1px solid var(--divider);
+  background: var(--surface-container-low); /* a bottom sheet */
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
+  border-top: 1px solid var(--outline-variant);
   padding: 0.5rem 1rem 1rem;
 }
 /* Collapsed: only the expand button, as a tag on the bottom right, over the list. */
@@ -539,7 +612,8 @@ tr[data-status="error"] {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 .details.collapsed:hover {
-  background: var(--primary-hover);
+  background-image: linear-gradient(var(--hover), var(--hover));
+  --state: var(--on-primary);
 }
 .details.collapsed #collapse-details {
   color: var(--on-primary);
@@ -564,13 +638,13 @@ tr[data-status="error"] {
   overflow-wrap: anywhere; /* long names without spaces */
 }
 .details-message {
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .details-tabs {
   display: flex;
   margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
   padding: 0 0.5rem;
-  border-bottom: 1px solid var(--divider);
+  border-bottom: 1px solid var(--surface-container-highest); /* Material 3: surface-variant */
   /* If the five tabs don't fit (a narrow window, big counts) the strip still scrolls
      (trackpad, or the arrow keys), but without a scrollbar taking up room under the tabs. */
   overflow-x: auto;
@@ -580,16 +654,22 @@ tr[data-status="error"] {
   display: none;
 }
 /* Underlined tabs, unlike the settings page's tinted ones. */
+/* Material 3 primary tabs: the active label in primary over a 3px indicator. */
 .details-tabs [role="tab"] {
   flex-shrink: 0;
-  padding: 0.5rem 0.45rem;
+  padding: 0.6rem 0.75rem;
   font-size: 0.85rem;
   border-radius: 0;
-  border-bottom: 2px solid transparent;
+  box-shadow: inset 0 -3px 0 transparent;
 }
 .details-tabs [role="tab"][aria-selected="true"] {
+  color: var(--primary);
   background: none;
-  border-bottom-color: var(--primary);
+  box-shadow: inset 0 -3px 0 var(--primary);
+  --state: var(--primary);
+}
+.details-tabs [role="tab"][aria-selected="true"]:hover {
+  background: var(--hover);
 }
 .details-tabs [role="tab"]:focus-visible {
   outline-offset: -2px; /* inside: the strip clips outside */
@@ -605,7 +685,7 @@ tr[data-status="error"] {
   margin: 0;
 }
 .details dt {
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .details dd {
   margin: 0;
@@ -628,8 +708,9 @@ tr[data-status="error"] {
 }
 .details-copy.icon-only {
   flex-shrink: 0;
-  width: 28px; /* smaller than the toolbar's 36px: it sits in a line of text */
+  width: 28px; /* smaller than the toolbar's 40px: it sits in a line of text */
   height: 28px;
+  border-radius: var(--radius);
 }
 .details-copy svg {
   width: 18px; /* whole pixels: fractional sizes blur */
@@ -637,7 +718,7 @@ tr[data-status="error"] {
 }
 .details-none {
   margin: 0;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .details-list {
   list-style: none;
@@ -646,7 +727,7 @@ tr[data-status="error"] {
 }
 .details-list li {
   padding: 0.4rem 0;
-  border-bottom: 1px solid var(--divider);
+  border-bottom: 1px solid var(--outline-variant);
 }
 .details-list li:last-child {
   border-bottom: 0;
@@ -656,7 +737,7 @@ tr[data-status="error"] {
 }
 .details-item-info {
   font-size: 0.8rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .details-item-info.error {
   color: var(--error);
@@ -667,23 +748,55 @@ tr[data-status="error"] {
 }
 
 /* ---- Settings page ---- */
+/* A Material 3 standard navigation drawer on the left (the header and the tabs, on
+   surface-container-low, the full height of the page), the open panel beside it on surface. */
 #settings-view {
-  /* Header across the top; the tabs in a column on the left, the open panel beside them. */
   display: grid;
-  grid-template-columns: 11rem 1fr;
-  grid-template-rows: auto 1fr;
-  align-content: start;
-  column-gap: 2rem;
+  grid-template-columns: 15rem 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden; /* only the open panel scrolls; the drawer stays */
+}
+#settings-view .page-header,
+#settings-view .tabs {
+  grid-column: 1;
+  background: var(--surface-container-low);
 }
 #settings-view .page-header {
-  grid-column: 1 / -1;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0 1.125rem; /* the arrow centred over the tab icons */
 }
+#settings-view .tabs {
+  padding: 0.75rem;
+}
+/* The panel scrolls on its own and runs to the window's edge, so the lines between groups
+   span it; the content in each group keeps a readable width. */
 #settings-view [role="tabpanel"] {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1 / -1;
+  max-width: none;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1.25rem 0 1.5rem;
+  scrollbar-color: var(--on-surface-variant) var(--surface);
+  /* Nothing wraps: in a narrow window text runs on and is cut off at the edge. Lines meant to
+     be separate are set in the page (<br>). */
+  white-space: nowrap;
 }
-.page {
-  padding: 1rem 1.5rem 1.5rem;
+#settings-view [role="tabpanel"] > :not(form),
+#settings-view [role="tabpanel"] > form > * {
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+/* A line under the last group too, like the ones between groups (and as far below it as the
+   others are: their 1.5rem margin). */
+#settings-view [role="tabpanel"] > :last-child {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--outline-variant);
+}
+#settings-view [role="tabpanel"] > :not(form) > *,
+#settings-view [role="tabpanel"] > form > * > * {
+  max-width: 28rem;
 }
 .page-header {
   display: flex;
@@ -699,20 +812,20 @@ tr[data-status="error"] {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  margin-top: 1rem;
-  align-self: start;
 }
-/* Like Material navigation drawer items: full width, sentence case, the selected one tinted. */
+/* Material 3 navigation drawer items: full width, the active one secondary-container. */
 [role="tab"] {
-  padding: 0.6rem 1rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
   font: inherit;
   font-weight: 500;
   text-align: left;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
   background: none;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-full);
   cursor: pointer;
+  --state: var(--on-surface-variant);
 }
 [role="tab"] {
   display: flex;
@@ -728,39 +841,30 @@ tr[data-status="error"] {
 [role="tab"]:hover {
   background: var(--hover);
 }
+[role="tab"]:active {
+  background: var(--pressed);
+}
 [role="tab"][aria-selected="true"] {
-  color: var(--primary);
-  background: var(--selected);
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+  --state: var(--on-secondary-container);
+}
+[role="tab"][aria-selected="true"]:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
 }
 [role="tab"]:focus-visible,
 [role="tabpanel"]:focus-visible {
-  outline: 2px solid var(--secondary);
+  outline: 3px solid var(--secondary);
   outline-offset: 2px;
 }
 [role="tabpanel"] {
   max-width: 32rem;
-  padding-top: 1rem; /* level with the first tab */
 }
 [role="tabpanel"] > :first-child,
 [role="tabpanel"] > form > :first-child {
   margin-top: 0;
 }
 
-/* ---- List header: a thin strip at the top of the list, totals over the end columns ---- */
-.list-header {
-  position: sticky; /* stays while the list scrolls */
-  top: 0;
-  z-index: 1;
-  justify-content: flex-end;
-  padding: 0.2rem 0.75rem; /* the right padding of #torrents td */
-  background: var(--background);
-  border-bottom: 1px solid var(--divider);
-  color: var(--on-surface-muted);
-}
-.list-header span span {
-  color: var(--on-surface);
-  font-weight: 500;
-}
 
 /* ---- Status bar ---- */
 .status-bar {
@@ -768,9 +872,9 @@ tr[data-status="error"] {
   align-items: center;
   gap: 1.5rem;
   padding: 0.4rem 1rem;
-  background: var(--surface);
-  border-top: 1px solid var(--divider);
-  color: var(--on-surface-muted);
+  background: var(--surface-container); /* a bottom app bar */
+  border-top: 1px solid var(--outline-variant);
+  color: var(--on-surface-variant);
   font-size: 0.85rem;
 }
 .status-bar > span {
@@ -783,6 +887,11 @@ tr[data-status="error"] {
 .spacer {
   flex: 1;
 }
+/* Fixed width, so the peer count beside them doesn't move as the speeds change. */
+.status-total {
+  width: 5.5rem;
+  font-variant-numeric: tabular-nums;
+}
 .status-icon {
   display: inline-flex;
   vertical-align: -0.2em;
@@ -794,7 +903,7 @@ tr[data-status="error"] {
 }
 .connection {
   margin-right: 0.4rem;
-  color: var(--on-surface-muted); /* "unknown", and until the first status arrives */
+  color: var(--on-surface-variant); /* "unknown", and until the first status arrives */
   cursor: help;
 }
 .vpn {
@@ -805,7 +914,7 @@ tr[data-status="error"] {
   color: var(--success);
 }
 .vpn.off {
-  color: var(--on-surface-muted); /* VPN mode off */
+  color: var(--on-surface-variant); /* VPN mode off */
 }
 .peers {
   margin-right: 0.3rem;
@@ -832,24 +941,25 @@ tr[data-status="error"] {
   max-width: min(36rem, 90vw);
   padding: 0.75rem 1rem;
   border-radius: var(--radius);
-  background: var(--on-surface);
-  color: var(--surface);
-  box-shadow: 0 3px 8px rgb(0 0 0 / 0.3);
+  background: var(--inverse-surface); /* Material 3 snackbar */
+  color: var(--inverse-on-surface);
+  box-shadow: var(--elevation-3);
   cursor: pointer;
 }
 
 /* ---- Dialogs and forms ---- */
+/* Material 3 dialogs: surface-container-high, extra-large corners, over a 32% scrim. */
 dialog {
-  background: var(--surface);
+  background: var(--surface-container-high);
   color: var(--on-surface);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   padding: 1.5rem;
   width: min(28rem, 90vw);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  box-shadow: var(--elevation-3);
 }
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.4);
+  background: color-mix(in srgb, var(--scrim) 32%, transparent);
 }
 .torrent-preview {
   margin: 0 0 1rem;
@@ -857,14 +967,14 @@ dialog::backdrop {
 .preview-summary {
   margin: 0 0 0.4rem;
   font-size: 0.85rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .preview-files {
   height: 8.5rem; /* fixed: room for the files before they arrive */
   overflow-y: auto;
   padding: 0 0.75rem;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-medium);
 }
 .file-tree {
   list-style: none;
@@ -882,7 +992,7 @@ dialog::backdrop {
   flex-shrink: 0;
   width: 16px; /* whole pixels: fractional sizes blur */
   height: 16px;
-  fill: var(--on-surface-muted);
+  fill: var(--on-surface-variant);
 }
 .file-tree span {
   min-width: 0;
@@ -893,7 +1003,7 @@ dialog::backdrop {
 .preview-message {
   margin: 0.6rem 0;
   font-size: 0.9rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 /* A heading inside a dialog, like a Settings group's. */
 .dialog-subheading {
@@ -904,7 +1014,7 @@ dialog::backdrop {
 }
 .category-torrent {
   margin: 0 0 1rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
   overflow-wrap: anywhere; /* long torrent names without spaces */
 }
 .dialog-actions .back {
@@ -912,24 +1022,36 @@ dialog::backdrop {
 }
 dialog h2 {
   margin: 0 0 1rem;
-  font-size: 1.15rem;
-  font-weight: 500;
+  font-size: 1.5rem; /* Material 3 headline small */
+  font-weight: 400;
+  line-height: 1.33;
 }
 label {
   display: block;
   margin: 0.75rem 0 0.25rem;
   font-size: 0.85rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
+/* Material 3 outlined text fields. */
 input,
 select {
   width: 100%;
-  padding: 0.5rem;
+  padding: 0.5rem 0.75rem;
   font: inherit;
   color: var(--on-surface);
-  background: var(--surface);
-  border: 1px solid var(--divider);
+  background: transparent;
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
+}
+input:hover:enabled:not(:focus),
+select:hover:enabled:not(:focus) {
+  border-color: var(--on-surface);
+}
+select option {
+  background: var(--surface-container);
+}
+input::placeholder {
+  color: var(--on-surface-variant);
 }
 /* One height for text boxes and drop-downs, so side by side they line up: a native select
    sizes itself (and ignores the inherited line height) unless told. 2.35rem is a text box's
@@ -947,7 +1069,7 @@ fieldset {
 }
 legend {
   font-size: 0.85rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
   margin-bottom: 0.25rem;
 }
 /* Settings groups: a line between them, and a heading above each. */
@@ -956,7 +1078,7 @@ legend {
 form + .group {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--divider);
+  border-top: 1px solid var(--outline-variant);
 }
 .group > legend {
   float: left; /* below the border and padding, not on the border line */
@@ -980,7 +1102,7 @@ form + .group {
 .path-separator {
   align-self: center;
   font-size: 1.2rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .field-row label {
   margin-top: 0;
@@ -990,12 +1112,25 @@ form + .group {
   flex: 1;
   min-width: 0;
 }
+.field-row > .button {
+  flex: none;
+  white-space: nowrap;
+}
+/* A field on its own line even with nothing wrapping (Proxy port's box, right after its heading). */
+.group > input:not([type="checkbox"], [type="radio"]) {
+  display: block;
+}
+/* The profile row has two buttons beside the drop-down: wider than the other fields, so the
+   profile's name has room. */
+#settings-view .field-row:has(#profile) {
+  max-width: 38rem;
+}
 label.choice {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.4rem 0;
-  font-size: 1rem;
+  margin: 0.3rem 0;
+  font-size: 0.875rem; /* body text: below the 1rem group headings */
   color: var(--on-surface);
   cursor: pointer;
 }
@@ -1005,81 +1140,105 @@ input[type="checkbox"] {
   accent-color: var(--primary);
 }
 /* A checkbox drawn as a toggle switch; the thumb is the ::before. */
+/* Material 3 switch: a 52x32 track; the thumb is 16px off (outline), 24px on (on-primary). */
 input[role="switch"] {
   appearance: none;
   flex: none;
-  width: 2.5rem;
-  height: 1.375rem;
+  display: flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
   margin: 0;
-  padding: 0.125rem;
-  border: 2px solid var(--on-surface-muted);
-  border-radius: 1rem;
-  background: transparent;
+  padding: 0;
+  border: 2px solid var(--outline);
+  border-radius: var(--radius-full);
+  background: var(--surface-container-highest);
   cursor: pointer;
   transition: background 0.15s;
 }
 input[role="switch"]::before {
   content: "";
-  display: block;
-  width: 0.875rem;
-  height: 100%;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
   border-radius: 50%;
-  background: var(--on-surface-muted);
-  transition: transform 0.15s;
+  background: var(--outline);
+  transition: transform 0.15s, width 0.15s, height 0.15s;
 }
 input[role="switch"]:checked {
   border-color: var(--primary);
   background: var(--primary);
 }
 input[role="switch"]:checked::before {
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
   background: var(--on-primary);
-  transform: translateX(1.125rem);
+  transform: translateX(20px);
+}
+input[role="switch"]:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
 }
 /* In CSS, so it always matches the switch, also when main.js sets it. */
+/* The switch's own row: a little room before the line that names the setting. */
+label.choice:has(> [role="switch"]) {
+  margin-bottom: 0.6rem;
+}
+/* Under the setting's name (VPN mode): room between them too. */
+label.choice + label.choice:has(> [role="switch"]) {
+  margin-top: 0.6rem;
+}
+.switch-state {
+  font-size: 0.875rem; /* like the setting's name */
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
 .switch-state::before {
   content: "OFF";
 }
 :checked + .switch-state::before {
   content: "ON";
 }
+/* Focused: the outline turns primary and 2px (the border plus an inset ring, so nothing moves). */
 input:focus,
 select:focus {
+  outline: none;
   border-color: var(--primary);
-}
-.field-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 /* Native file inputs draw a grey box and an unthemed button: match the app's buttons. */
 input[type="file"] {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 input[type="file"]::file-selector-button {
   margin-right: 0.75rem;
-  padding: 0.45rem 1rem;
+  min-height: 2.5rem; /* like .button.outlined */
+  padding: 0 1.5rem;
   font: inherit;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.007em;
   color: var(--primary);
   background: none;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-full);
   cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 .or {
   margin: 0.75rem 0 0;
   text-align: center;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .hint {
   margin: 0.4rem 0 0;
   font-size: 0.85rem;
-  color: var(--on-surface-muted);
+  color: var(--on-surface-variant);
 }
 .error {
   color: var(--error);
@@ -1089,7 +1248,20 @@ input[type="file"]::file-selector-button {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin-top: 1rem;
+  margin-top: 1.5rem;
+}
+/* In a settings group (Connect and Disconnect): the error line only takes room when it has
+   a message (a paragraph's default margins and the reserved line made a big gap), and the
+   buttons sit on the left like the group's other buttons. */
+.group .error {
+  margin: 0.4rem 0 0;
+}
+.group .error:empty {
+  min-height: 0;
+}
+.group .dialog-actions {
+  justify-content: flex-start;
+  margin-top: 0.75rem;
 }
 
 .visually-hidden {

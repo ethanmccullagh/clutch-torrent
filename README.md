@@ -41,8 +41,9 @@
 3. **Get a WireGuard config** from your VPN provider (see
    [Getting a WireGuard config](#getting-a-wireguard-config) below).
 ## Connect 
-- Open **Settings → VPN**, click **Import config…**, choose your `.conf` file, then
-   click **Connect**.
+- Open **Settings → VPN**, click **Import config…** and choose your `.conf` file. Clutch
+   connects with it, and from then on stays connected: it reconnects by itself if the
+   connection drops, with torrents stopped until it's back.
 - Clutch keeps a copy as a profile (the private key goes in your system
    keyring), so you can switch between several configs and delete the original file.
 - Leave **Port forwarding** on if your provider supports it.

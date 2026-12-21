@@ -139,16 +139,36 @@ struct AppState {
 struct BridgeSlot {
     running: Option<Bridge>,
     refuser: Option<JoinHandle<()>>,
-    /// Why the VPN isn't running, if the user didn't stop it: connecting at startup failed, or the
-    /// bridge did. Cleared by the next successful connect.
+    /// Why the VPN isn't running: the last connect failed, or the bridge did. Cleared by the next
+    /// successful connect.
     vpn_error: Option<String>,
+    /// When `keep_connected` may try again after a failure, and the wait before that (doubling).
+    retry_at: Option<std::time::Instant>,
+    retry_wait: std::time::Duration,
 }
+
+/// `keep_connected`'s waits after failures: from the first to the longest, then the longest.
+const RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
+const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl BridgeSlot {
     fn refuse(&mut self, socks: &Arc<TcpListener>) {
         self.refuser = Some(tauri::async_runtime::spawn(refuse_connections(
             socks.clone(),
         )));
+    }
+
+    /// A connect or the bridge failed: show why, and wait longer each time before retrying.
+    fn failed(&mut self, error: String) {
+        self.vpn_error = Some(error);
+        self.retry_wait = (self.retry_wait * 2).clamp(RETRY_FIRST, RETRY_MAX);
+        self.retry_at = Some(std::time::Instant::now() + self.retry_wait);
+    }
+
+    /// Connected, or the user chose what to connect with: no wait, and the waits start over.
+    fn reset_retry(&mut self) {
+        self.retry_at = None;
+        self.retry_wait = std::time::Duration::ZERO;
     }
 }
 
@@ -178,6 +198,8 @@ struct Status {
     /// Connections relayed in through the forwarded port since connecting; `None` without
     /// port forwarding.
     incoming_connections: Option<u64>,
+    /// A profile is chosen, so in VPN mode Clutch is connected or connecting with it.
+    has_profile: bool,
 }
 
 /// A live tunnel handshakes every 2 minutes (25 s keepalive); older than this, it's dead.
@@ -284,6 +306,8 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
         connection_reason,
         dht_nodes,
         incoming_connections,
+        has_profile: Settings::load(&state.settings_path)
+            .is_ok_and(|s| s.active_profile.is_some()),
     }
 }
 
@@ -333,6 +357,7 @@ async fn connect(
             let mapping = bridge.mapping.clone();
             slot.running = Some(bridge);
             slot.vpn_error = None;
+            slot.reset_retry();
             let settings = Settings::update(&state.settings_path, |s| {
                 s.active_profile = Some(profile_id);
                 s.config_path.clear();
@@ -412,22 +437,30 @@ async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
     }
 }
 
+/// Use this profile and port forwarding choice from now on: saved, then a reconnect with them.
+/// With VPN mode off they are only saved.
 #[tauri::command]
-async fn start_bridge(
+async fn choose_vpn_profile(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     profile_id: String,
     port_forwarding: bool,
 ) -> Result<Status, String> {
+    if let Some(e) = &state.settings_error {
+        return Err(e.clone());
+    }
     let mut slot = state.bridge.lock().await;
-    connect(&app, &mut slot, profile_id, port_forwarding).await?;
-    Ok(status(&app, &state, &slot).await)
-}
-
-#[tauri::command]
-async fn stop_bridge(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Status, String> {
-    let mut slot = state.bridge.lock().await;
-    disconnect(&app, &mut slot).await;
+    Settings::update(&state.settings_path, |s| {
+        s.active_profile = Some(profile_id.clone());
+        s.port_forwarding = port_forwarding;
+    })?;
+    if state.socks.is_ok() {
+        disconnect(&app, &mut slot).await;
+        slot.reset_retry();
+        if let Err(e) = connect(&app, &mut slot, profile_id, port_forwarding).await {
+            slot.failed(format!("Couldn't connect the VPN: {e}. Retrying…"));
+        }
+    }
     Ok(status(&app, &state, &slot).await)
 }
 
@@ -444,21 +477,42 @@ async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
     }
 }
 
-/// Stop everything if a part of the bridge stops by itself. A tunnel that only lost its server
-/// isn't that: nothing gets through until it recovers, so torrents may wait for it.
-async fn watch_bridge(app: tauri::AppHandle) {
+/// In VPN mode, keep the VPN connected with the chosen profile: connect when it isn't (after a
+/// failed connect, once the wait is over), and when a part of the bridge stops by itself, stop
+/// everything and connect again. A tunnel that only lost its server isn't that: nothing gets
+/// through until it recovers, so torrents may wait for it. With no profile chosen it waits.
+async fn keep_connected(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
+    if state.socks.is_err() || state.settings_error.is_some() {
+        return; // VPN mode off, no proxy port, or unreadable settings: nothing may connect
+    }
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let mut slot = state.bridge.lock().await;
-        let Some(part) = slot.running.as_mut().and_then(Bridge::failed) else {
+        if let Some(bridge) = slot.running.as_mut() {
+            let Some(part) = bridge.failed() else {
+                continue;
+            };
+            eprintln!("the VPN bridge failed: {part} stopped");
+            disconnect(&app, &mut slot).await;
+            slot.failed(format!(
+                "The VPN stopped working ({part}), so all torrents were stopped. Reconnecting…"
+            ));
+            continue;
+        }
+        if slot.retry_at.is_some_and(|at| std::time::Instant::now() < at) {
+            continue;
+        }
+        let Ok(settings) = Settings::load(&state.settings_path) else {
+            continue; // can't be read now: tried again next time
+        };
+        let Some(profile_id) = settings.active_profile else {
             continue;
         };
-        eprintln!("the VPN bridge failed: {part} stopped");
-        disconnect(&app, &mut slot).await;
-        slot.vpn_error = Some(format!(
-            "The VPN stopped working ({part}), so all torrents were stopped. Connect again in the VPN tab in Settings."
-        ));
+        if let Err(e) = connect(&app, &mut slot, profile_id, settings.port_forwarding).await {
+            eprintln!("connecting the VPN failed: {e}");
+            slot.failed(format!("Couldn't connect the VPN: {e}. Retrying…"));
+        }
     }
 }
 
@@ -476,11 +530,8 @@ async fn bridge_status(
 struct SettingsView {
     /// Saved port; used from the next start.
     proxy_port: u16,
-    /// Port in use now, if it could be bound.
-    active_proxy_port: Option<u16>,
-    /// Saved mode, used from the next start, and the one in use now.
+    /// Saved mode, used from the next start.
     vpn_mode: bool,
-    active_vpn_mode: bool,
     profiles: Vec<Profile>,
     active_profile: Option<String>,
     port_forwarding: bool,
@@ -493,9 +544,7 @@ fn settings_view(state: &AppState) -> Result<SettingsView, String> {
     let settings = Settings::load(&state.settings_path)?;
     Ok(SettingsView {
         proxy_port: settings.proxy_port,
-        active_proxy_port: socks_port(state),
         vpn_mode: settings.uses_vpn(),
-        active_vpn_mode: state.vpn_mode,
         profiles: settings.profiles,
         active_profile: settings.active_profile,
         port_forwarding: settings.port_forwarding,
@@ -643,8 +692,16 @@ async fn import_profile(
         KeyError::Other(message) => failed(message),
     })?;
 
+    // With none chosen (the first, or the chosen one was deleted), this one is: keep_connected
+    // connects with it.
     let added = profile.clone();
-    if let Err(e) = Settings::update(&state.settings_path, |s| s.profiles.push(added)) {
+    let update = Settings::update(&state.settings_path, |s| {
+        if s.active_profile.is_none() {
+            s.active_profile = Some(added.id.clone());
+        }
+        s.profiles.push(added);
+    });
+    if let Err(e) = update {
         let keys_path = state.keys_path.clone();
         if let Err(e) = blocking(move || profile.delete_key(&keys_path)).await {
             eprintln!("{e}"); // the key stays behind
@@ -654,17 +711,24 @@ async fn import_profile(
     settings_view(&state).map_err(failed)
 }
 
-/// Delete a profile and its private key. Not the connected one.
+/// Delete a profile and its private key. The one in use too: the VPN disconnects (torrents
+/// first), and stays so until another profile is chosen.
 #[tauri::command]
-async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<SettingsView, String> {
-    let slot = state.bridge.lock().await; // no connect in the meantime
+async fn delete_profile(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<SettingsView, String> {
+    let mut slot = state.bridge.lock().await; // no connect in the meantime
     let settings = Settings::load(&state.settings_path)?;
-    if slot.running.is_some() && settings.active_profile.as_ref() == Some(&id) {
-        return Err("disconnect before deleting the connected profile".into());
-    }
     let Some(profile) = settings.profiles.into_iter().find(|p| p.id == id) else {
         return settings_view(&state);
     };
+    if settings.active_profile.as_ref() == Some(&id) {
+        disconnect(&app, &mut slot).await;
+        slot.vpn_error = None; // not a failure: nothing to connect with until one is chosen
+        slot.reset_retry();
+    }
     // The key first: if that fails the profile stays, so no key is ever left without one.
     let keys_path = state.keys_path.clone();
     blocking(move || profile.delete_key(&keys_path)).await?;
@@ -1214,18 +1278,15 @@ fn main() {
                         connect(&app, &mut slot, profile_id, settings.port_forwarding).await;
                     if let Err(e) = result {
                         eprintln!("auto-connect failed: {e}");
-                        slot.vpn_error = Some(format!(
-                            "Couldn't connect the VPN: {e}. Check the VPN tab in Settings."
-                        ));
+                        slot.failed(format!("Couldn't connect the VPN: {e}. Retrying…"));
                     }
                 });
             }
-            tauri::async_runtime::spawn(watch_bridge(app.handle().clone()));
+            tauri::async_runtime::spawn(keep_connected(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start_bridge,
-            stop_bridge,
+            choose_vpn_profile,
             bridge_status,
             get_settings,
             set_proxy_port,
