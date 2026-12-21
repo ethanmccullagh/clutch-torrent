@@ -3,12 +3,13 @@
 </p>
 
 <h1 align="center">Clutch</h1>
-
 <p align="center">Torrent client based on <a href="https://github.com/ikatson/rqbit">rqbit</a> with a built-in VPN connection.</p>
 
-- **No IP Leaks:** Always on VPN that captures all traffic without needing another app or an interface binding.
-- **Split Tunnel:** Isolated VPN tunnel that doesn't touch anything else on your machine.
+## Features
+- **VPN Integration:** Always on VPN that captures all traffic without needing another app or an interface binding.
+- **Userspace Tunnel:** Isolated tunnel that doesn't touch anything else on your machine.
 - **Automatic Port Forwarding:** Forwarded port is fetched and used automatically if available.
+- **Smart Sorting:** Automatically sort torrents into folders based on categories you set (can be turned off)
 
 ## What you need
 
