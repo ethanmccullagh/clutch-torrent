@@ -1,4 +1,4 @@
-// The sort menu in the app bar: the order of the torrent list (`SORTS` in js/list.js), remembered.
+// The sort menu in the app bar ("Newest ▾"): the order of the torrent list (`SORTS` in js/list.js), remembered.
 const sortDropdown = dropdown($("sort"), $("sort-options"), (value) => {
   sortBy = value;
   localStorage.setItem("sortBy", value);

@@ -39,10 +39,11 @@ function icon(d) {
 
 // A drop-down instead of a native <select>, whose macOS menu doesn't match the app: a button that
 // opens a listbox (ARIA "select-only combobox"). Focus stays on the button; the highlighted
-// option is its aria-activedescendant. `onPick(value)`: when the user chooses one. An icon-only
-// button keeps its icon, and its list is as wide as the options, right-aligned under it.
+// option is its aria-activedescendant. `onPick(value)`: when the user chooses one. A button that
+// isn't a field (`.dropdown-button`), like the sort menu's, gets a list as wide as its options,
+// right-aligned under it.
 function dropdown(button, list, onPick) {
-  const iconOnly = button.classList.contains("icon-only");
+  const field = button.classList.contains("dropdown-button");
   let options = []; // { value, label }
   let value = null;
   let active = 0;
@@ -67,8 +68,8 @@ function dropdown(button, list, onPick) {
     const at = button.getBoundingClientRect();
     const height = list.offsetHeight;
     const below = innerHeight - at.bottom - 4 >= height || at.top - 4 < height;
-    list.style.width = iconOnly ? "" : `${at.width}px`;
-    list.style.left = `${iconOnly ? at.right - list.offsetWidth : at.left}px`;
+    list.style.width = field ? `${at.width}px` : "";
+    list.style.left = `${field ? at.left : at.right - list.offsetWidth}px`;
     list.style.top = `${below ? at.bottom + 4 : at.top - 4 - height}px`;
     highlight(Math.max(0, options.findIndex((o) => o.value === value)));
   };
@@ -128,7 +129,7 @@ function dropdown(button, list, onPick) {
     select(v) {
       value = v;
       const i = options.findIndex((o) => o.value === v);
-      if (!iconOnly) button.textContent = options[i]?.label ?? "";
+      button.textContent = options[i]?.label ?? "";
       for (const [j, li] of items().entries()) li.setAttribute("aria-selected", j === i);
     },
   };

@@ -45,6 +45,8 @@ function choose(id, event) {
   }
   renderTorrents();
   showDetails();
+  // The pressed row was just rebuilt: focus its new one, for the arrow keys.
+  $("torrent-rows").querySelector(`[data-focus-key="row-${id}"]`)?.focus({ preventScroll: true });
 }
 
 // Up/Down: the next row, selected alone. With Shift: the selection grows or shrinks from the
@@ -98,7 +100,9 @@ function renderTorrents() {
       tr.tabIndex = 0;
       tr.dataset.focusKey = `row-${t.id}`;
       tr.setAttribute("aria-selected", selectedIds.has(t.id));
-      tr.addEventListener("click", (event) => choose(t.id, event));
+      // On press, not click: a click needs the same element under press and release, and the
+      // rows are rebuilt every second, so quick clicks were often lost.
+      tr.addEventListener("pointerdown", (event) => event.button === 0 && choose(t.id, event));
       tr.addEventListener("mousedown", (event) => event.shiftKey && event.preventDefault()); // no text selection
       tr.addEventListener("keydown", (event) => {
         if (event.target !== tr) return;
@@ -186,6 +190,8 @@ function renderTorrents() {
   $("total-peers").textContent = torrents.reduce((sum, t) => sum + t.peers, 0);
   $("total-down").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.down, 0))}/s`;
   $("total-up").textContent = `${formatBytes(torrents.reduce((sum, t) => sum + t.up, 0))}/s`;
+  const list = $("torrent-list");
+  $("status-bar").style.setProperty("--list-scrollbar", `${list.offsetWidth - list.clientWidth}px`);
 }
 
 // "2.2 of 3.12 GB": the unit once when both share it.
@@ -244,9 +250,11 @@ $("torrent-rows").addEventListener("keydown", (event) => {
     showDetails();
   }
 });
-// A click on the list's empty space, below the torrents, unselects them all.
-$("torrent-list").addEventListener("click", (event) => {
-  if (event.target.closest("tr") || !selectedIds.size) return;
+// A press on the list's empty space, below the torrents, unselects them all (not on its scrollbar).
+$("torrent-list").addEventListener("pointerdown", (event) => {
+  const list = event.currentTarget;
+  if (event.button !== 0 || event.target.closest("tr") || event.offsetX >= list.clientWidth) return;
+  if (!selectedIds.size) return;
   selectedIds = new Set();
   selectionAnchor = null;
   renderTorrents();

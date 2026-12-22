@@ -60,12 +60,13 @@ const commands = {
     if (!window.mockOpened) {
       window.mockOpened = true;
       setTimeout(() => {
-        if (params.has("select") || params.has("remove"))
-          document.querySelector("#torrent-rows tr")?.click();
+        // Rows select on press (js/list.js), not click.
+        const press = (el, shiftKey) => el?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, shiftKey }));
+        if (params.has("select") || params.has("remove")) press(document.querySelector("#torrent-rows tr"));
         if (params.has("multi")) {
           const rows = document.querySelectorAll("#torrent-rows tr");
-          rows[0]?.click();
-          rows[2]?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+          press(rows[0]);
+          press(rows[2], true);
         }
         if (params.has("sort")) document.getElementById("sort").click();
         if (params.has("remove")) document.getElementById("remove-torrent").click();

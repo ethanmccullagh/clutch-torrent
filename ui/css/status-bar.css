@@ -17,9 +17,18 @@
 .spacer {
   flex: 1;
 }
-/* Fixed width, so the peer count beside them doesn't move as the speeds change. */
+/* The totals sit under the list's ↓/↑ columns: the same widths and gap (.torrent-columns in
+   css/list.css), and the bar's right padding is the rows' (0.75rem) plus the list's scrollbar,
+   which js/list.js measures. Fixed widths also keep the peer count still. */
+.status-bar {
+  padding-right: calc(0.75rem + var(--list-scrollbar, 0px));
+}
+.status-speeds {
+  display: flex;
+  gap: 0.5rem;
+}
 .status-total {
-  width: 5.5rem;
+  width: 5.25rem;
   font-variant-numeric: tabular-nums;
 }
 .status-icon {

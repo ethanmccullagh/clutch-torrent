@@ -79,23 +79,19 @@
         </button>
       </div>
       <div class="actions">
-        <!-- Material "sort"; the menu is a dropdown() (js/sort.js). -->
+        <!-- The list's order, as text with a chevron; the menu is a dropdown() (js/sort.js). -->
         <div class="dropdown">
           <button
             id="sort"
             type="button"
-            class="button text icon-only"
+            class="button text sort-button"
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded="false"
             aria-controls="sort-options"
             aria-label="Sort"
             title="Sort"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z" />
-            </svg>
-          </button>
+          ></button>
           <ul id="sort-options" class="dropdown-options" role="listbox" aria-label="Sort by" hidden></ul>
         </div>
         <!-- Icon-only (Material "settings"): the label is the tooltip and aria-label. -->
@@ -577,7 +573,7 @@
       </section>
     </main>
 
-    <footer class="status-bar" aria-live="polite">
+    <footer id="status-bar" class="status-bar" aria-live="polite">
       <span>
         <!-- Material "shield" icon: green while connected, red while not. -->
         <span id="vpn-icon" class="status-icon vpn"
@@ -608,12 +604,6 @@
         DHT: <span id="dht-nodes">0</span>
       </span>
       <span class="spacer"></span>
-      <span class="status-total" title="Total download speed"
-        >↓ <strong id="total-down">0 B/s</strong></span
-      >
-      <span class="status-total" title="Total upload speed"
-        >↑ <strong id="total-up">0 B/s</strong></span
-      >
       <!-- Material "group" icon. -->
       <span title="Connected peers"
         ><span class="status-icon peers" role="img" aria-label="Connected peers"
@@ -623,6 +613,15 @@
             /></svg></span
         ><span id="total-peers">0</span></span
       >
+      <!-- Lined up under the list's ↓/↑ columns (css/status-bar.css). -->
+      <span class="status-speeds">
+        <span class="status-total" title="Total download speed"
+          >↓ <strong id="total-down">0 B/s</strong></span
+        >
+        <span class="status-total" title="Total upload speed"
+          >↑ <strong id="total-up">0 B/s</strong></span
+        >
+      </span>
     </footer>
 
     <div id="snackbar" class="snackbar" role="status" hidden></div>
