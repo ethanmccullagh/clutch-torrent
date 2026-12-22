@@ -34,7 +34,6 @@ GitHub issues aren't used. Finished work isn't kept here; git has it.
 | C4 | Low | App | `keep_connected` checks every second whether a part of the bridge stopped. `Bridge::wait` could make it event-driven (the tunnel tasks would need to be awaited too). | Idea |
 | C5 | Low | Bridge | The engine→tunnel channel (`vpn_sender`) is unbounded, so memory grows without limit if UDP sends stall. A bounded channel would drop packets instead, which TCP recovers from. | Idea |
 | C6 | Low | Tests | `torrents::tests::downloads_through_vpn_without_leaks` lists sockets with `ss`, which is Linux only, so it always fails on macOS (found 2026-12-18). Use `lsof -i -n -P -a -p <pid>` on macOS. | Idea |
-| C7 | Medium | Repo | Restructure for agent context: a small `CLAUDE.md` per folder instead of large project-wide files, minimal code comments, and big files split by topic. Plan in `RESTRUCTURE.md` (root). | Planned |
 
 ## Planned features
 

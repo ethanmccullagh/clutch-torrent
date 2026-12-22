@@ -95,4 +95,4 @@ forwarding) work, and more torrent features are on the way.
 ## For developers
 
 Building from source, running the tests and how it all works: see
-[DEVELOPMENT.md](DEVELOPMENT.md).
+[DEVELOPMENT.md](docs/DEVELOPMENT.md).

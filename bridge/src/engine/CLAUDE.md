@@ -25,4 +25,4 @@ A tokio task that owns the smoltcp stack and connects it to the tunnel and to cl
 - Keep UDP sockets at 32 packets each way (`UDP_PACKETS`): fewer drops bursts (`socks5_tests::udp_associate_burst`). UDP/ICMP buffers must hold full-MTU packets.
 - The TCP receive buffer is the advertised window, so it caps each connection's download at about size ÷ round trip: 512 KiB, a trade against memory per peer.
 - Ports the engine picks (`local_port: 0`) never collide; fixed ports aren't checked.
-- The engine→tunnel channel is unbounded: smoltcp can't wait for room (C5 in the roadmap).
+- The engine→tunnel channel is unbounded: smoltcp can't wait for room.
