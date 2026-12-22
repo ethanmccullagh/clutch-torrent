@@ -1,0 +1,64 @@
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.4rem 1rem;
+  background: var(--surface-container);
+  border-top: 1px solid var(--outline-variant);
+  color: var(--on-surface-variant);
+  font-size: 0.85rem;
+}
+.status-bar > span {
+  white-space: nowrap;
+}
+.status-bar strong {
+  color: var(--on-surface);
+  font-weight: 500;
+}
+.spacer {
+  flex: 1;
+}
+/* Fixed width, so the peer count beside them doesn't move as the speeds change. */
+.status-total {
+  width: 5.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.status-icon {
+  display: inline-flex;
+  vertical-align: -0.2em;
+}
+.status-icon svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+.connection {
+  margin-right: 0.4rem;
+  color: var(--on-surface-variant); /* "unknown", and until the first status arrives */
+  cursor: help;
+}
+.vpn {
+  margin-right: 0.4rem;
+  color: var(--error);
+}
+.vpn.on {
+  color: var(--success);
+}
+.vpn.off {
+  color: var(--on-surface-variant); /* VPN mode off */
+}
+.peers {
+  margin-right: 0.3rem;
+}
+.forwarded {
+  margin-left: 0.75rem;
+}
+.connection[data-state="online"] {
+  color: var(--success);
+}
+.connection[data-state="firewalled"] {
+  color: var(--warning);
+}
+.connection[data-state="disconnected"] {
+  color: var(--error);
+}

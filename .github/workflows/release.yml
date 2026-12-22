@@ -28,7 +28,7 @@ jobs:
             # working directory, not beside the AppImage.
             output: |
               target/release/bundle/appimage/*.AppImage
-              desktop/src-tauri/*.AppImage.zsync
+              *.AppImage.zsync
           # Both installers: some antivirus is said to trust an MSI more; neither avoids SmartScreen.
           # The MSI installs for all users (asks for admin), the NSIS .exe for the current user.
           - name: windows
@@ -78,7 +78,6 @@ jobs:
       # so the file names and the app's version match the release. Manual runs use
       # tauri.conf.json's version.
       - name: Build
-        working-directory: desktop/src-tauri
         # On Linux, linuxdeploy embeds this in the AppImage and writes the .zsync it points to.
         run: |
           if [[ "${{ matrix.name }}" == linux ]]; then

@@ -1,0 +1,105 @@
+/* Material 3 colour roles, copied from the Material Theme Builder export in
+   theme/material-theme.json (its light and dark schemes), picked by `data-theme` on <html>
+   (see js/theme.js). Where each is used, as in Material 3:
+   surface-container-lowest: the torrent list. surface: the settings page. surface-container:
+   the app bar and the status bar (top and bottom app bars), menus. surface-container-low: the
+   details panel (a bottom sheet).
+   surface-container-high: dialogs. surface-container-highest: text fields, progress tracks.
+   secondary-container: the selected torrent and settings tab. secondary: focus rings.
+   outline-variant: dividers. outline: button and switch outlines. inverse-surface: the
+   snackbar. */
+:root {
+  /* Material 3 shapes. */
+  --radius: 4px; /* extra small: fields, menus, the snackbar, the progress bar */
+  --radius-medium: 12px; /* boxes inside dialogs */
+  --radius-large: 28px; /* dialogs (extra large) */
+  --radius-full: 999px; /* buttons, navigation items */
+  /* Elevation 2 (menus) and 3 (dialogs, the snackbar), from the theme's shadow colour. */
+  --elevation-2: 0 1px 2px color-mix(in srgb, var(--shadow) 30%, transparent),
+    0 2px 6px 2px color-mix(in srgb, var(--shadow) 15%, transparent);
+  --elevation-3: 0 1px 3px color-mix(in srgb, var(--shadow) 30%, transparent),
+    0 4px 8px 3px color-mix(in srgb, var(--shadow) 15%, transparent);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --primary: #276389;
+  --on-primary: #FFFFFF;
+  --secondary: #50606E;
+  --secondary-container: #D3E5F5;
+  --on-secondary-container: #384956;
+  --surface: #F7F9FF;
+  --surface-container-lowest: #FFFFFF;
+  --surface-container-low: #F1F4F9;
+  --surface-container: #EBEEF3;
+  --surface-container-high: #E5E8ED;
+  --surface-container-highest: #E0E3E8;
+  --on-surface: #181C20;
+  --on-surface-variant: #41474D;
+  --outline: #72787E;
+  --outline-variant: #C1C7CE;
+  --inverse-surface: #2D3135;
+  --inverse-on-surface: #EEF1F6;
+  --error: #BA1A1A;
+  --shadow: #000000;
+  --scrim: #000000;
+  /* Not Material roles: the file has no green or orange, so these are kept from before. */
+  --success: #2e7d32;
+  --warning: #b26a00;
+}
+/* Dark is the default: plain :root here, so it also applies before js/theme.js runs. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #96CDF8;
+  --on-primary: #00344E;
+  --secondary: #B7C9D9;
+  --secondary-container: #384956;
+  --on-secondary-container: #D3E5F5;
+  --surface: #101417;
+  --surface-container-lowest: #0B0F12;
+  --surface-container-low: #181C20;
+  --surface-container: #1C2024;
+  --surface-container-high: #262A2E;
+  --surface-container-highest: #313539;
+  --on-surface: #E0E3E8;
+  --on-surface-variant: #C1C7CE;
+  --outline: #8B9198;
+  --outline-variant: #41474D;
+  --inverse-surface: #E0E3E8;
+  --inverse-on-surface: #2D3135;
+  --error: #FFB4AB;
+  --shadow: #000000;
+  --scrim: #000000;
+  /* Not Material roles: the file has no green or orange, so these are kept from before. */
+  --success: #81c784;
+  --warning: #ffb74d;
+}
+
+* {
+  box-sizing: border-box;
+  /* Material 3 state layers: the content colour over the container, 8% on hover, 10%
+     pressed. Rules set --state to their content colour. Here, not on :root, so each element
+     works them out from its own --state. */
+  --hover: color-mix(in srgb, var(--state, var(--on-surface)) 8%, transparent);
+  --pressed: color-mix(in srgb, var(--state, var(--on-surface)) 10%, transparent);
+}
+/* The hidden attribute wins over display rules like .toolbar's flex. */
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  /* The window never scrolls or bounces: only the torrent list, the details panel and the
+     settings page do, inside it. */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: 14px/1.4 Roboto, system-ui, sans-serif;
+}

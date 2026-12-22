@@ -1,4 +1,6 @@
 /target/
+# Written by tauri-build on every build
+/gen/schemas
 output.log
 cachy3-CA-1208.conf
 wg-test.conf
@@ -6,3 +8,6 @@ wg-test.conf
 
 # Written by AppImage builds with UPDATE_INFORMATION set
 *.AppImage.zsync
+
+# Profiler dumps
+profile.json.gz

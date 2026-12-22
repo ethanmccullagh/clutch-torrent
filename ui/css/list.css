@@ -1,0 +1,207 @@
+main {
+  flex: 1;
+  min-height: 0; /* a flex item would otherwise grow to its content and push the page */
+  overflow: auto;
+  scrollbar-color: var(--on-surface-variant) var(--surface);
+  background: var(--surface); /* fills the window between the app bar and the status bar */
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td {
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--outline-variant);
+}
+/* Material 3 list items: a state layer on hover, secondary-container when selected. */
+tbody tr:hover {
+  background: var(--hover);
+}
+tbody tr:active {
+  background: var(--pressed);
+}
+tbody tr[aria-selected="true"] {
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+  --state: var(--on-secondary-container);
+}
+tbody tr[aria-selected="true"]:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+tbody tr[tabindex] {
+  cursor: pointer;
+}
+tbody tr:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: -3px;
+}
+#torrents {
+  table-layout: fixed; /* so long names and lines are cut off instead of widening the list */
+}
+/* A torrent (js/list.js), three grid rows: the name and done of size; the bar; the status
+   line. The icon and the speed columns are centred on all three. */
+.torrent {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  line-height: 1.25;
+}
+.torrent-icon {
+  grid-row: 1 / -1;
+  width: 40px;
+  height: 40px;
+  fill: var(--on-surface-variant); /* Material 3 list leading icon */
+}
+.torrent-top,
+.torrent-meta {
+  grid-column: 2;
+  min-width: 0;
+}
+.torrent-name,
+.torrent-amount {
+  display: block; /* the name is a span: ellipsis needs a block */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.torrent-name {
+  font-weight: 500;
+}
+.torrent-amount {
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The status line (js/list.js): the status with the peer count, S/L, and the ratio at the
+   right end. The peer count and S/L have fixed widths ("999 peers",
+   "S: 9999 L: 9999", each with a gap), so nothing moves as the numbers change. Grey; only an
+   error is coloured (red), the bar carries the status colour otherwise. */
+.torrent-meta {
+  display: flex;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums; /* digits don't jitter as they change */
+}
+.torrent-meta.status:not(.error),
+.torrent-meta .meta-ratio {
+  color: var(--on-surface-variant);
+}
+.torrent-meta.status::before {
+  display: none; /* no status dot: the bar has the colour */
+}
+.torrent-meta > span {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The status gives way (cut off) in a narrow window; S/L and the ratio stay. */
+.torrent-meta > .meta-state {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-right: 0.75rem;
+}
+.meta-peers {
+  display: inline-block;
+  width: 9ch;
+}
+.meta-swarm {
+  width: 7rem;
+}
+.meta-ratio {
+  margin-left: auto; /* right end, under the bar's end */
+  padding-left: 0.75rem;
+}
+
+/* The two speed columns (down, up). Fixed widths, left aligned: nothing moves as the values
+   change, and the bars all end at the same place. */
+.torrent-columns {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.torrent-columns > span {
+  width: 5.25rem; /* "↓ 1023 KB/s" in bold */
+}
+.torrent-columns {
+  grid-column: 3;
+  grid-row: 1 / -1; /* centred on the whole torrent, like the icon */
+  margin-left: 0.5rem;
+  font-weight: 500;
+}
+.torrent-columns .idle {
+  color: var(--on-surface-variant);
+  font-weight: 400;
+}
+
+/* Progress bar (built in js/list.js): the fill, in the status colour, is clipped to the
+   progress. */
+tr {
+  --fill: var(--primary);
+}
+tr[data-status="seeding"] {
+  --fill: var(--success);
+}
+tr[data-status="paused"],
+tr[data-status="checking"],
+tr[data-status="pending"] {
+  --fill: var(--outline);
+}
+tr[data-status="error"] {
+  --fill: var(--error);
+}
+.progress {
+  position: relative;
+  grid-column: 2;
+  height: 8px;
+  margin: 0.3rem 0; /* even, so the bar stays centred */
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--secondary-container); /* Material 3 progress track */
+}
+/* On the selected torrent the track would vanish into the row's own secondary-container. */
+tr[aria-selected="true"] .progress {
+  background: var(--surface-container-highest);
+}
+.progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+  clip-path: inset(0 calc(100% - var(--progress)) 0 0);
+}
+/* A dot in the status colour, so states can be told apart at a glance. */
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.05em;
+}
+.status.downloading {
+  color: var(--primary);
+}
+.status.seeding,
+.status.completed {
+  color: var(--success);
+}
+.status.pending,
+.status.checking,
+.status.paused {
+  color: var(--on-surface-variant);
+}
+.status.error {
+  color: var(--error);
+  cursor: help; /* the message is in the tooltip */
+}
+.empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--on-surface-variant);
+}

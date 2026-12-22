@@ -1,7 +1,6 @@
 use super::*;
 use crate::engine::message::WriteMessage;
 
-/// Ping 8.8.8.8 through an engine ICMP socket.
 #[tokio::test]
 async fn echo() {
     let _tunnel = lock_tunnel().await;

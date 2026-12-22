@@ -1,0 +1,78 @@
+/* `dropdown()` in js/details.js: a native <select>'s macOS menu doesn't match the app. */
+.dropdown {
+  position: relative;
+}
+/* Looks like a text box, with a chevron on the right. */
+/* A block, not flex, so a long choice ends in "…" before the chevron (text in a flex box
+   isn't cut off); the line height centres it in the field. */
+.dropdown-button {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 2.35rem;
+  padding: 0 2rem 0 0.75rem;
+  font: inherit;
+  line-height: calc(2.35rem - 2px); /* the height less the borders */
+  text-align: left;
+  color: var(--on-surface);
+  background: transparent; /* an outlined field, like the text boxes */
+  border: 1px solid var(--outline);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dropdown-button::after {
+  content: "";
+  position: absolute;
+  right: 0.5rem;
+  top: calc(50% - 9px);
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+  background: var(--on-surface-variant); /* the mask makes this the chevron's colour */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dropdown-button:hover:enabled {
+  border-color: var(--on-surface);
+}
+/* Focused or open: the outline turns primary and 2px, as for the text boxes. */
+.dropdown-button:focus-visible,
+.dropdown-button[aria-expanded="true"] {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.dropdown-options {
+  /* Fixed, placed by js/details.js against the button: not clipped by a dialog's scrolling area. */
+  position: fixed;
+  z-index: 1;
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--surface-container); /* a Material 3 menu */
+  border: 0;
+  border-radius: var(--radius);
+  box-shadow: var(--elevation-2);
+}
+.dropdown-options [role="option"] {
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dropdown-options [role="option"]:hover,
+.dropdown-options .active {
+  background: var(--hover);
+}
+.dropdown-options [aria-selected="true"] {
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+}
+.dropdown-options [aria-selected="true"].active {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}

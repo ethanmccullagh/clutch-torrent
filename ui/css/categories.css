@@ -1,0 +1,89 @@
+/* A box of its own that scrolls once it's full, so a long list doesn't push the rest down. */
+.category-list {
+  list-style: none;
+  max-height: 16rem;
+  overflow-y: auto;
+  overflow-x: hidden; /* long names are cut off, like the rest of the settings */
+  margin: 0.75rem 0 0;
+  padding: 0;
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-medium);
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
+}
+.category-list > li:last-child {
+  border-bottom: 0;
+}
+.category-list > li {
+  display: flex;
+  align-items: flex-start; /* Remove stays by the name when the folder is open */
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.15rem 0.25rem 0.15rem 0.75rem; /* in the rows, so the lines between them span the box */
+  border-bottom: 1px solid var(--outline-variant);
+}
+.category-list details {
+  flex: 1;
+  min-width: 0;
+}
+/* The default category's star is filled in the accent colour; the others are faint. */
+.category-list .category-default {
+  margin-left: -0.75rem; /* close to Remove, which the row's gap would push away */
+}
+.category-list .category-default svg {
+  fill: var(--outline-variant);
+}
+.category-list .category-default:hover svg {
+  fill: var(--on-surface-variant);
+}
+.category-list .category-default[aria-pressed="true"] svg {
+  fill: var(--primary);
+}
+/* A file-tree row: the open/closed triangle, a folder icon, the name. */
+.category-list summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0;
+  cursor: pointer;
+  list-style: none; /* the marker is drawn below, so it lines up with the icon */
+}
+.category-list summary::-webkit-details-marker {
+  display: none;
+}
+.category-list summary::before {
+  content: "▸";
+  width: 1rem;
+  color: var(--on-surface-variant);
+}
+.category-list details[open] > summary::before {
+  content: "▾";
+}
+.category-list summary:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
+}
+.category-list svg {
+  flex-shrink: 0;
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+  fill: var(--on-surface-variant);
+}
+.category-subs {
+  list-style: none;
+  margin: 0 0 0.4rem;
+  padding: 0 0 0 2.4rem; /* under the parent's name, past its triangle and icon */
+}
+.category-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0;
+}
+.category-none {
+  padding: 0.2rem 0;
+  color: var(--on-surface-variant);
+}
+.category-list > .category-none {
+  padding: 0.6rem 0.75rem; /* the height of a category row, and its left padding */
+}

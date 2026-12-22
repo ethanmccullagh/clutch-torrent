@@ -142,9 +142,9 @@ flowchart LR
     port -- "VPN disconnected" --> refuse["Refuser:<br/>accept, close"]
 ```
 
-- **VPN mode on** (the default): Clutch binds the proxy port at startup and holds it until it
-  exits. While the VPN is connected the bridge's SOCKS5 server accepts on it; otherwise
-  `refuse_connections` takes over the same listener, so connections fail at once and no other
+- **VPN mode on** (the default): Clutch binds the proxy port at startup (the bridge's
+  `ProxyPort`) and holds it until it exits. While the VPN is connected the bridge's SOCKS5 server
+  accepts on it; otherwise the `ProxyPort` accepts and closes every connection on the same listener, so connections fail at once and no other
   program can take the port. The torrent engine runs only while the VPN is connected, and
   always through the proxy.
 - **VPN mode off:** no bridge and no proxy port. librqbit connects directly, with the real IP.

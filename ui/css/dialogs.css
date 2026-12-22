@@ -1,0 +1,338 @@
+.snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: 3rem;
+  transform: translateX(-50%);
+  max-width: min(36rem, 90vw);
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: var(--inverse-surface);
+  color: var(--inverse-on-surface);
+  box-shadow: var(--elevation-3);
+  cursor: pointer;
+}
+
+/* ---- Dialogs and forms ---- */
+/* Material 3 dialogs: surface-container-high, extra-large corners, over a 32% scrim. */
+dialog {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border: 0;
+  border-radius: var(--radius-large);
+  padding: 1.5rem;
+  width: min(28rem, 90vw);
+  box-shadow: var(--elevation-3);
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--scrim) 32%, transparent);
+}
+.torrent-preview {
+  margin: 0 0 1rem;
+}
+.preview-summary {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--on-surface-variant);
+}
+.preview-files {
+  height: 8.5rem; /* fixed: room for the files before they arrive */
+  overflow-y: auto;
+  padding: 0 0.75rem;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-medium);
+}
+.file-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0.4rem 0;
+}
+.file-tree li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0 0.1rem calc(var(--depth, 0) * 1.1rem);
+  font-size: 0.8rem;
+}
+.file-tree svg {
+  flex-shrink: 0;
+  width: 16px; /* whole pixels: fractional sizes blur */
+  height: 16px;
+  fill: var(--on-surface-variant);
+}
+.file-tree span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-message {
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+  color: var(--on-surface-variant);
+}
+/* A heading inside a dialog, like a Settings group's. */
+.dialog-subheading {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on-surface);
+}
+.category-torrent {
+  margin: 0 0 1rem;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere; /* long torrent names without spaces */
+}
+.dialog-actions .back {
+  margin-right: auto; /* on its own at the left */
+}
+dialog h2 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem; /* Material 3 headline small */
+  font-weight: 400;
+  line-height: 1.33;
+}
+label {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--on-surface-variant);
+}
+/* Material 3 outlined text fields. */
+input,
+select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--on-surface);
+  background: transparent;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius);
+}
+input:hover:enabled:not(:focus),
+select:hover:enabled:not(:focus) {
+  border-color: var(--on-surface);
+}
+select option {
+  background: var(--surface-container);
+}
+input::placeholder {
+  color: var(--on-surface-variant);
+}
+/* One height for text boxes and drop-downs, so side by side they line up: a native select
+   sizes itself (and ignores the inherited line height) unless told. 2.35rem is a text box's
+   own height: the 1.4 line height plus padding and border. */
+select,
+input:not([type="checkbox"], [type="radio"], [type="file"]) {
+  box-sizing: border-box;
+  height: 2.35rem;
+  line-height: 1.4;
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+legend {
+  font-size: 0.85rem;
+  color: var(--on-surface-variant);
+  margin-bottom: 0.25rem;
+}
+/* Settings groups: a line between them, and a heading above each. */
+.group + .group,
+.group + form,
+form + .group {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--outline-variant);
+}
+.group > legend {
+  float: left; /* below the border and padding, not on the border line */
+  width: 100%;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on-surface);
+}
+/* Everything after it, not only the next: that one may be hidden (an empty category list),
+   and a row beside the full-width float gets squeezed to nothing. */
+.group > legend ~ * {
+  clear: both;
+}
+.field-row {
+  display: flex;
+  gap: 0.5rem;
+}
+/* The "/" between a category and its subcategory: they make a path. */
+.path-separator {
+  align-self: center;
+  font-size: 1.2rem;
+  color: var(--on-surface-variant);
+}
+.field-row label {
+  margin-top: 0;
+}
+.field-row > div,
+.field-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.field-row > .button {
+  flex: none;
+  white-space: nowrap;
+}
+/* A field on its own line even with nothing wrapping (Proxy port's box, right after its heading). */
+.group > input:not([type="checkbox"], [type="radio"]) {
+  display: block;
+}
+/* The profile row has two buttons beside the drop-down: wider than the other fields, so the
+   profile's name has room. */
+#settings-view .field-row:has(#profile) {
+  max-width: 38rem;
+}
+label.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.3rem 0;
+  font-size: 0.875rem; /* body text: below the 1rem group headings */
+  color: var(--on-surface);
+  cursor: pointer;
+}
+input[type="radio"],
+input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--primary);
+}
+/* A checkbox drawn as a toggle switch; the thumb is the ::before. */
+/* Material 3 switch: a 52x32 track; the thumb is 16px off (outline), 24px on (on-primary). */
+input[role="switch"] {
+  appearance: none;
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--outline);
+  border-radius: var(--radius-full);
+  background: var(--surface-container-highest);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[role="switch"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--outline);
+  transition: transform 0.15s, width 0.15s, height 0.15s;
+}
+input[role="switch"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[role="switch"]:checked::before {
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  background: var(--on-primary);
+  transform: translateX(20px);
+}
+input[role="switch"]:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
+}
+/* In CSS, so it always matches the switch, also when a script sets it. */
+/* The switch's own row: a little room before the line that names the setting. */
+label.choice:has(> [role="switch"]) {
+  margin-bottom: 0.6rem;
+}
+/* Under the setting's name (VPN mode): room between them too. */
+label.choice + label.choice:has(> [role="switch"]) {
+  margin-top: 0.6rem;
+}
+.switch-state {
+  font-size: 0.875rem; /* like the setting's name */
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
+.switch-state::before {
+  content: "OFF";
+}
+:checked + .switch-state::before {
+  content: "ON";
+}
+/* Focused: the outline turns primary and 2px (the border plus an inset ring, so nothing moves). */
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+/* Native file inputs draw a grey box and an unthemed button: match the app's buttons. */
+input[type="file"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-surface-variant);
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  min-height: 2.5rem; /* like .button.outlined */
+  padding: 0 1.5rem;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: 0.007em;
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.or {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  color: var(--on-surface-variant);
+}
+.hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--on-surface-variant);
+}
+.error {
+  color: var(--error);
+  min-height: 1.2em;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+/* In a settings group (Connect and Disconnect): the error line only takes room when it has
+   a message (a paragraph's default margins and the reserved line made a big gap), and the
+   buttons sit on the left like the group's other buttons. */
+.group .error {
+  margin: 0.4rem 0 0;
+}
+.group .error:empty {
+  min-height: 0;
+}
+.group .dialog-actions {
+  justify-content: flex-start;
+  margin-top: 0.75rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

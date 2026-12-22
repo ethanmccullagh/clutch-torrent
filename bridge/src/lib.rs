@@ -1,11 +1,3 @@
-//! The bridge as a library, used by the CLI (`main.rs`) and the Tauri app (`desktop/src-tauri/`).
-//! `Bridge::start` runs the tunnel, engine, SOCKS5 server and optional port forwarding;
-//! dropping the `Bridge` stops them all.
-//!
-//! The caller binds the SOCKS5 listener (`bind_socks`) and keeps it. While the bridge is stopped,
-//! `refuse_connections` holds the port, so no other program can take it and receive traffic
-//! meant for the VPN (the kill switch relies on that).
-
 pub mod config;
 mod engine;
 pub mod port_forward;
@@ -23,11 +15,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch, Mutex};
-use tokio::task::{AbortHandle, JoinSet};
+use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
 pub const DEFAULT_SOCKS_PORT: u16 = 1080;
 
-/// Bind the SOCKS5 listener on localhost. Port 0 picks a free port.
 pub async fn bind_socks(port: u16) -> Result<Arc<TcpListener>> {
     let listener = TcpListener::bind(("127.0.0.1", port))
         .await
@@ -35,10 +26,7 @@ pub async fn bind_socks(port: u16) -> Result<Arc<TcpListener>> {
     Ok(Arc::new(listener))
 }
 
-/// Hold the SOCKS5 port while the bridge is stopped: accept and close every connection, so
-/// clients fail at once instead of hanging, and no other program can bind the port. Runs until
-/// aborted; abort it before starting a bridge on the same listener.
-pub async fn refuse_connections(listener: Arc<TcpListener>) {
+async fn refuse_connections(listener: Arc<TcpListener>) {
     loop {
         if let Ok((stream, _)) = listener.accept().await {
             drop(stream);
@@ -46,23 +34,100 @@ pub async fn refuse_connections(listener: Arc<TcpListener>) {
     }
 }
 
+/// The kill switch: holds the SOCKS5 port until dropped, refusing every connection whenever no
+/// bridge runs on it.
+pub struct ProxyPort {
+    listener: Arc<TcpListener>,
+    refuser: Option<JoinHandle<()>>,
+    bridge: Option<Bridge>,
+}
+
+impl ProxyPort {
+    pub async fn bind(port: u16) -> Result<ProxyPort> {
+        let listener = bind_socks(port).await?;
+        let refuser = Some(tokio::spawn(refuse_connections(listener.clone())));
+        Ok(ProxyPort {
+            listener,
+            refuser,
+            bridge: None,
+        })
+    }
+
+    pub fn port(&self) -> u16 {
+        self.listener.local_addr().map_or(0, |a| a.port())
+    }
+
+    pub fn bridge(&self) -> Option<&Bridge> {
+        self.bridge.as_ref()
+    }
+
+    pub fn bridge_mut(&mut self) -> Option<&mut Bridge> {
+        self.bridge.as_mut()
+    }
+
+    /// Does nothing if a bridge already runs. On an error the port refuses again.
+    pub async fn start(
+        &mut self,
+        conf: Ini,
+        forward_to: Option<watch::Receiver<Option<u16>>>,
+    ) -> Result<&mut Bridge> {
+        if self.bridge.is_none() {
+            if let Some(refuser) = self.refuser.take() {
+                refuser.abort();
+                let _ = refuser.await;
+            }
+            let listener = self.listener.clone();
+            // A malformed config panics in setup; in its own task that becomes an error.
+            let started = tokio::spawn(Bridge::start(conf, forward_to, listener))
+                .await
+                .map_err(|_| {
+                    anyhow::anyhow!("invalid WireGuard config (setup panicked, see the log)")
+                })
+                .and_then(|r| r);
+            match started {
+                Ok(bridge) => self.bridge = Some(bridge),
+                Err(e) => {
+                    self.refuse();
+                    return Err(e);
+                }
+            }
+        }
+        Ok(self.bridge.as_mut().expect("just started"))
+    }
+
+    pub async fn stop(&mut self) {
+        if let Some(bridge) = self.bridge.take() {
+            bridge.stop().await;
+            self.refuse();
+        }
+    }
+
+    fn refuse(&mut self) {
+        self.refuser = Some(tokio::spawn(refuse_connections(self.listener.clone())));
+    }
+}
+
+impl Drop for ProxyPort {
+    fn drop(&mut self) {
+        if let Some(refuser) = &self.refuser {
+            refuser.abort();
+        }
+    }
+}
+
 pub struct Bridge {
-    /// Engine and SOCKS5 server; each yields its name when it stops.
     tasks: JoinSet<&'static str>,
     tunnel_tasks: Vec<AbortHandle>,
-    /// The port mapping (or why there is none yet), if forwarding was requested; follows every
-    /// change. The torrent client must announce `tcp_port`.
+    /// The torrent client must announce its `tcp_port`.
     pub mapping: Option<watch::Receiver<Forwarding>>,
     tunn: Arc<Mutex<boringtun::noise::Tunn>>,
     incoming: Arc<AtomicU64>,
 }
 
 impl Bridge {
-    /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
-    /// `bind_socks`). With `forward_to`, forwards a port: incoming TCP goes to the port on
-    /// 127.0.0.1 it holds (closed while `None`), so set it only while the torrent client listens
-    /// there. Errors a user can fix are returned; port forwarding problems are in `mapping`
-    /// instead, as it keeps retrying. A malformed config still panics.
+    /// Incoming TCP goes to the 127.0.0.1 port in `forward_to` (closed while `None`): set it only
+    /// while the torrent client listens there. Port forwarding problems go to `mapping`, not the
+    /// result, as it keeps retrying. A malformed config panics.
     pub async fn start(
         conf: Ini,
         forward_to: Option<watch::Receiver<Option<u16>>>,
@@ -112,9 +177,7 @@ impl Bridge {
         Ok(bridge)
     }
 
-    /// Stop everything and wait until the engine and SOCKS5 server are gone, so nothing else is
-    /// accepting on the SOCKS5 listener when this returns. (Dropping the Bridge stops it in the
-    /// background.)
+    /// Returns once nothing accepts on the SOCKS5 listener. Dropping stops it in the background.
     pub async fn stop(mut self) {
         for task in &self.tunnel_tasks {
             task.abort();
@@ -122,18 +185,16 @@ impl Bridge {
         self.tasks.shutdown().await;
     }
 
-    /// Time since the last completed WireGuard handshake; `None` before the first. With the
-    /// 25 s keepalive a live tunnel handshakes every 2 minutes, so much older means it's dead.
+    /// A live tunnel handshakes every 2 minutes (25 s keepalive): much older means it's dead.
     pub async fn handshake_age(&self) -> Option<Duration> {
         self.tunn.lock().await.stats().0
     }
 
-    /// Incoming connections relayed through the forwarded port since the bridge started.
     pub fn incoming_connections(&self) -> u64 {
         self.incoming.load(Ordering::Relaxed)
     }
 
-    /// What stopped by itself, if anything: the bridge can't work any more and should be stopped.
+    /// A part that stopped by itself: the bridge can't work any more.
     pub fn failed(&mut self) -> Option<&'static str> {
         if self.tunnel_tasks.iter().any(|task| task.is_finished()) {
             return Some("WireGuard tunnel");
@@ -143,7 +204,6 @@ impl Bridge {
             .map(|task| task.unwrap_or("a task (panicked)"))
     }
 
-    /// Wait until the engine or the SOCKS5 server stops; returns which one.
     pub async fn wait(&mut self) -> &'static str {
         match self.tasks.join_next().await {
             Some(Ok(name)) => name,
@@ -168,16 +228,31 @@ mod socks_port_tests {
     use super::*;
     use tokio::io::AsyncReadExt;
 
-    /// No handshake here, so this can't disturb the shared tunnel: the peer is a local port
-    /// nothing answers on.
-    #[tokio::test]
-    async fn a_stopped_part_is_reported() {
+    /// The peer is a dead local port, so no handshake disturbs the shared tunnel.
+    fn dead_peer_conf() -> Ini {
         let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=";
-        let conf = Ini::load_from_str(&format!(
+        Ini::load_from_str(&format!(
             "[Interface]\nPrivateKey = {key}\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n\
              [Peer]\nPublicKey = {key}\nEndpoint = 127.0.0.1:9\n"
         ))
-        .unwrap();
+        .unwrap()
+    }
+
+    /// Whether a connection to the port is closed at once (refused) rather than left open.
+    async fn refused(port: u16) -> bool {
+        let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut buf = [0u8; 1];
+        match tokio::time::timeout(Duration::from_secs(1), client.read(&mut buf)).await {
+            Ok(read) => matches!(read, Ok(0) | Err(_)),
+            Err(_) => false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stopped_part_is_reported() {
+        let conf = dead_peer_conf();
         for part in 0..2 {
             let socks = bind_socks(0).await.unwrap();
             let mut bridge = Bridge::start(conf.clone(), None, socks).await.unwrap();
@@ -193,29 +268,39 @@ mod socks_port_tests {
         }
     }
 
-    /// While refusing, the port stays taken and connections are closed at once.
     #[tokio::test]
-    async fn refused_port_is_held_and_closes_connections() {
-        let listener = bind_socks(0).await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let refuser = tokio::spawn(refuse_connections(listener.clone()));
-
+    async fn proxy_port_is_held_and_refuses_unless_a_bridge_runs() {
+        let mut proxy = ProxyPort::bind(0).await.unwrap();
+        let port = proxy.port();
         assert!(
             bind_socks(port).await.is_err(),
-            "another listener could take the port"
+            "another listener took the port"
         );
+        assert!(refused(port).await, "served with no bridge");
 
-        let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .unwrap();
-        let mut buf = [0u8; 1];
-        let read = tokio::time::timeout(std::time::Duration::from_secs(2), client.read(&mut buf))
-            .await
-            .expect("connection hung instead of being closed");
+        let bad = Ini::load_from_str("[Interface]\nPrivateKey = nope\n").unwrap();
+        assert!(proxy.start(bad, None).await.is_err());
+        assert!(proxy.bridge().is_none());
+        assert!(refused(port).await, "served after a failed start");
+
+        proxy.start(dead_peer_conf(), None).await.unwrap();
+        assert!(proxy.bridge().is_some());
         assert!(
-            matches!(read, Ok(0) | Err(_)),
-            "connection was served: {read:?}"
+            bind_socks(port).await.is_err(),
+            "another listener took the port"
         );
-        refuser.abort();
+        assert!(!refused(port).await, "refused while the bridge runs");
+
+        proxy.stop().await;
+        assert!(proxy.bridge().is_none());
+        assert!(
+            bind_socks(port).await.is_err(),
+            "another listener took the port"
+        );
+        assert!(refused(port).await, "served after stop");
+
+        drop(proxy);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(bind_socks(port).await.is_ok(), "port still held after drop");
     }
 }

@@ -1,0 +1,92 @@
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem; /* the buttons in from the window's edges */
+  background: var(--surface-container); /* a top app bar, over the list's lowest step */
+  color: var(--on-surface);
+}
+.actions {
+  display: flex;
+  align-items: center; /* not stretch: keeps the icon buttons square */
+  gap: 0.5rem;
+  margin-left: auto; /* pushed to the right end of the bar */
+}
+.app-bar .button.icon-only {
+  color: var(--on-surface-variant); /* Material 3: app bar action icons */
+  --state: var(--on-surface-variant);
+}
+
+/* ---- Buttons: Material 3 filled (.contained), outlined and text buttons ---- */
+.button {
+  min-height: 2.5rem;
+  padding: 0 1.5rem;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: 0.007em; /* label large: sentence case */
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: none;
+  --state: var(--primary);
+}
+.button.contained {
+  background: var(--primary);
+  color: var(--on-primary);
+  --state: var(--on-primary);
+}
+/* The state layer goes over the button's own fill, so it works on every kind. */
+.button:hover:enabled {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.button:active:enabled {
+  background-image: linear-gradient(var(--pressed), var(--pressed));
+}
+.button.outlined {
+  border-color: var(--outline);
+  color: var(--primary);
+}
+.button.text {
+  color: var(--primary);
+  padding: 0 0.75rem;
+}
+.button:disabled,
+.dropdown-button:disabled,
+input:disabled {
+  opacity: 0.38; /* Material's disabled content */
+  cursor: default;
+}
+/* Material 3 focus indicator: 3px in secondary, outside the control. */
+.button:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+input[type="file"]:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+/* ---- Toolbar (torrent actions): the left part of the app bar ---- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.button.icon-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-medium); /* the hover layer: a rounded square, not a circle */
+  color: var(--on-surface-variant);
+  --state: var(--on-surface-variant);
+}
+/* Whole pixels at the icons' design size (24px grid): fractional sizes blur the edges. */
+.icon-only svg {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}

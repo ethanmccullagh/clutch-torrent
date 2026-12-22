@@ -1,11 +1,8 @@
-//! Reads values from the WireGuard config.
-
 use base64::{engine::general_purpose, Engine as _};
 use ini::Ini;
 use smoltcp::wire::Ipv4Address;
 use std::str::FromStr;
 
-/// Decode a Base64 WireGuard key.
 pub fn decode_key(b64: &str) -> Result<[u8; 32], String> {
     let bytes = general_purpose::STANDARD
         .decode(b64)
@@ -15,12 +12,12 @@ pub fn decode_key(b64: &str) -> Result<[u8; 32], String> {
         .map_err(|_| "Key must be 32 bytes".to_string())
 }
 
-/// The config's DNS server, which is also the VPN gateway.
+/// Also the VPN gateway.
 pub fn dns_server(conf: &Ini) -> Ipv4Address {
     first_ipv4(conf, "DNS")
 }
 
-/// The first IPv4 entry of a comma-separated `[Interface]` key; configs often list IPv6 entries too.
+/// Configs often list IPv6 entries too.
 pub(crate) fn first_ipv4<T: FromStr>(conf: &Ini, key: &str) -> T {
     conf.get_from(Some("Interface"), key)
         .unwrap_or_else(|| panic!("config is missing [Interface] {key}"))

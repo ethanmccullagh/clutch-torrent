@@ -1,11 +1,3 @@
-//! Tests that run against a real WireGuard tunnel. They need the config (`$WG_CONFIG_PATH`,
-//! default `cachy3-CA-1208.conf` in the repo root) and network access.
-//!
-//! - `tunnel_tests`: raw packets through boringtun, no engine
-//! - `icmp_tests`, `tcp_tests`, `udp_tests`, `nat_pmp_tests`: engine sockets driven by `ProxyMessage`s
-//! - `socks5_tests`: the SOCKS5 server on 127.0.0.1:1080
-//! - `port_forward_tests`: real inbound TCP and UDP from this machine's own network to the VPN's public address
-
 mod icmp_tests;
 mod nat_pmp_tests;
 mod port_forward_tests;
@@ -27,8 +19,6 @@ use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex, MutexGuard, OnceCell};
 
-// Tests share one tunnel and engine (the server keeps one session per key, so a second
-// handshake would break the first). The lock keeps tests sequential: they reuse ports such as 5000.
 static TUNNEL_LOCK: Mutex<()> = Mutex::const_new(());
 
 /// Hold the returned guard for the whole test.
@@ -45,7 +35,6 @@ fn load_config() -> Ini {
 /// The shared SOCKS5 server's port-forwarded port: its first UDP association binds it.
 const INBOUND_PORT: u16 = crate::port_forward::TUNNEL_PORT;
 
-/// The shared tunnel, engine and SOCKS5 server.
 struct TestEnv {
     control: mpsc::Sender<ProxyMessage>,
     /// Raw IP packets into boringtun, bypassing the engine.
@@ -59,7 +48,6 @@ static RUNTIME: LazyLock<Runtime> =
     LazyLock::new(|| Runtime::new().expect("failed to build the shared test runtime"));
 static ENV: OnceCell<TestEnv> = OnceCell::const_new();
 
-/// Start the shared environment on first use; later calls return the same one.
 async fn test_env() -> &'static TestEnv {
     ENV.get_or_init(|| async {
         RUNTIME
@@ -122,7 +110,6 @@ async fn start_test_environment() -> mpsc::Sender<ProxyMessage> {
     test_env().await.control.clone()
 }
 
-/// Send a Connect message; return the socket handle and its read channel.
 async fn connect(
     control: &mpsc::Sender<ProxyMessage>,
     make: impl FnOnce(
@@ -141,7 +128,6 @@ async fn connect(
     (handle.await.unwrap().expect("socket creation failed"), read)
 }
 
-/// Wait up to 5 s for one received packet; panic on timeout, EOF or closed channel.
 async fn recv_packet(
     read: &mut mpsc::Receiver<SocketReadChannel>,
 ) -> (bytes::Bytes, smoltcp::wire::IpEndpoint) {
@@ -153,7 +139,6 @@ async fn recv_packet(
     }
 }
 
-/// Build a raw IPv4 ICMP Echo Request
 fn create_icmp_packet(src: [u8; 4], dst: [u8; 4]) -> Vec<u8> {
     let builder = PacketBuilder::ipv4(src, dst, 255).icmpv4_echo_request(1234, 1); // ID, Seq
 

@@ -1,0 +1,125 @@
+use anyhow::Context;
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session};
+use std::sync::Arc;
+
+#[cfg(test)]
+pub async fn add(
+    session: &Arc<Session>,
+    add: AddTorrent<'_>,
+    start: bool,
+) -> anyhow::Result<Arc<ManagedTorrent>> {
+    add_to(session, add, start, None, None).await
+}
+
+/// A magnet link's metadata comes from peers, so this can take a while.
+pub async fn preview(
+    session: &Arc<Session>,
+    add: AddTorrent<'_>,
+) -> anyhow::Result<(String, Vec<(String, u64)>)> {
+    let listing = AddTorrentOptions {
+        list_only: true,
+        ..Default::default()
+    };
+    let response = session
+        .cancellation_token()
+        .run_until_cancelled(session.add_torrent(add, Some(listing)))
+        .await
+        .context("the torrent engine stopped")??;
+    let AddTorrentResponse::ListOnly(listed) = response else {
+        anyhow::bail!("torrent was added, not listed");
+    };
+    let files = listed
+        .info
+        .iter_file_details()
+        .filter(|f| !f.attrs().padding)
+        .map(|f| {
+            (
+                f.filename.to_pathbuf().to_string_lossy().into_owned(),
+                f.len,
+            )
+        })
+        .collect();
+    let name = listed.info.name().unwrap_or_default().into_owned();
+    Ok((name, files))
+}
+
+pub async fn add_to(
+    session: &Arc<Session>,
+    mut add: AddTorrent<'_>,
+    start: bool,
+    category: Option<&str>,
+    subcategory: Option<&str>,
+) -> anyhow::Result<Arc<ManagedTorrent>> {
+    let run = |add, options| async move {
+        session
+            .cancellation_token()
+            .run_until_cancelled(session.add_torrent(add, Some(options)))
+            .await
+            .context("the torrent engine stopped")?
+    };
+    // Re-adding a torrent (after Remove, which keeps files, or a restart) finds its files
+    // already there; overwrite checks their pieces and resumes instead of failing.
+    let mut options = AddTorrentOptions {
+        overwrite: true,
+        paused: !start,
+        ..Default::default()
+    };
+    if let Some(category) = category {
+        let category = check_folder_name(category)?;
+        options.sub_folder = Some(match subcategory {
+            Some(sub) => format!("{category}/{}", check_folder_name(sub)?),
+            None => {
+                // The folder librqbit would give it without one: only multi-file torrents have
+                // their own, named after the torrent (librqbit checks the name for traversal).
+                // For a magnet link this fetches the metadata; the bytes, which keep its
+                // trackers, and the peers found are then added without fetching it again.
+                let listing = AddTorrentOptions {
+                    list_only: true,
+                    ..Default::default()
+                };
+                let listed = match run(add, listing).await? {
+                    AddTorrentResponse::ListOnly(listed) => listed,
+                    AddTorrentResponse::Added(_, t) | AddTorrentResponse::AlreadyManaged(_, t) => {
+                        return Ok(t); // already in the list, wherever it is
+                    }
+                };
+                let own = (listed.info.iter_file_details().count() > 1)
+                    .then(|| listed.output_folder.file_name())
+                    .flatten();
+                add = AddTorrent::from_bytes(listed.torrent_bytes);
+                options.initial_peers = Some(listed.seen_peers);
+                options.only_files = listed.only_files;
+                match own {
+                    Some(own) => format!("{category}/{}", own.to_string_lossy()),
+                    None => category.to_string(),
+                }
+            }
+        });
+    }
+    match run(add, options).await? {
+        AddTorrentResponse::Added(_, torrent) | AddTorrentResponse::AlreadyManaged(_, torrent) => {
+            Ok(torrent)
+        }
+        AddTorrentResponse::ListOnly(_) => anyhow::bail!("torrent was only listed, not added"),
+    }
+}
+
+pub fn check_folder_name(name: &str) -> anyhow::Result<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        anyhow::bail!("a category name can't be empty");
+    }
+    if name.chars().count() > 100 {
+        anyhow::bail!("{name:?} is longer than 100 characters");
+    }
+    if let Some(c) = name
+        .chars()
+        .find(|c| c.is_control() || r#"/\:*?"<>|"#.contains(*c))
+    {
+        anyhow::bail!("{name:?} can't contain {c:?}");
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        anyhow::bail!("{name:?} can't start or end with a dot");
+    }
+    Ok(name)
+}

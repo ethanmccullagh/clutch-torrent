@@ -1,0 +1,116 @@
+/* A Material 3 standard navigation drawer on the left (the header and the tabs, on
+   surface-container-low, the full height of the page), the open panel beside it on surface. */
+#settings-view {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden; /* only the open panel scrolls; the drawer stays */
+}
+#settings-view .page-header,
+#settings-view .tabs {
+  grid-column: 1;
+  background: var(--surface-container-low);
+}
+#settings-view .page-header {
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0 1.125rem; /* the arrow centred over the tab icons */
+}
+#settings-view .tabs {
+  padding: 0.75rem;
+}
+/* The panel scrolls on its own and runs to the window's edge, so the lines between groups
+   span it; the content in each group keeps a readable width. */
+#settings-view [role="tabpanel"] {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  max-width: none;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1.25rem 0 1.5rem;
+  scrollbar-color: var(--on-surface-variant) var(--surface);
+  /* Nothing wraps: in a narrow window text runs on and is cut off at the edge. Lines meant to
+     be separate are set in the page (<br>). */
+  white-space: nowrap;
+}
+#settings-view [role="tabpanel"] > :not(form),
+#settings-view [role="tabpanel"] > form > * {
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+/* A line under the last group too, like the ones between groups (and as far below it as the
+   others are: their 1.5rem margin). */
+#settings-view [role="tabpanel"] > :last-child {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--outline-variant);
+}
+#settings-view [role="tabpanel"] > :not(form) > *,
+#settings-view [role="tabpanel"] > form > * > * {
+  max-width: 28rem;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.page-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+/* Material 3 navigation drawer items: full width, the active one secondary-container. */
+[role="tab"] {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  color: var(--on-surface-variant);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  --state: var(--on-surface-variant);
+}
+[role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+[role="tab"] svg {
+  flex-shrink: 0;
+  width: 20px; /* whole pixels: fractional sizes blur */
+  height: 20px;
+  fill: currentColor;
+}
+[role="tab"]:hover {
+  background: var(--hover);
+}
+[role="tab"]:active {
+  background: var(--pressed);
+}
+[role="tab"][aria-selected="true"] {
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+  --state: var(--on-secondary-container);
+}
+[role="tab"][aria-selected="true"]:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+[role="tab"]:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
+}
+[role="tabpanel"] {
+  max-width: 32rem;
+}
+[role="tabpanel"] > :first-child,
+[role="tabpanel"] > form > :first-child {
+  margin-top: 0;
+}

@@ -1,8 +1,3 @@
-//! All-time uploaded bytes per torrent, for the ratio column. librqbit only counts uploads while
-//! a torrent is live, and starts again from 0 after a pause, a restart of the app, or a restart
-//! of the session (a new forwarded port); so Clutch keeps the totals, by info hash, in
-//! `uploads.json`. The ratio limit (stop seeding) is here too, as it works from those totals.
-
 use librqbit::{ManagedTorrent, Session, TorrentStatsState};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -79,7 +74,7 @@ impl Uploads {
     }
 }
 
-/// Uploaded ÷ size; `None` while the size is unknown (magnet links before metadata).
+/// `None` while the size is unknown (magnet links before metadata).
 pub fn ratio(uploaded: u64, size: u64) -> Option<f64> {
     (size > 0).then(|| uploaded as f64 / size as f64)
 }
@@ -188,7 +183,7 @@ fn save(
     per_torrent: &HashMap<String, impl serde::Serialize>,
 ) -> Result<(), String> {
     let text = serde_json::to_string(per_torrent).expect("a map of numbers serializes");
-    crate::write_atomically(path, &text)
+    crate::settings::write_atomically(path, &text)
         .map_err(|e| format!("couldn't save {}: {e}", path.display()))
 }
 

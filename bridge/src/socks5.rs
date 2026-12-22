@@ -10,7 +10,7 @@ use smoltcp::iface::SocketHandle;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 use std::sync::Arc;
 
-// SOCKS5 commands and reply codes (RFC 1928)
+// RFC 1928
 const CONNECT: u8 = 1;
 const UDP_ASSOCIATE: u8 = 3;
 const SUCCEEDED: u8 = 0;
@@ -18,20 +18,18 @@ const HOST_UNREACHABLE: u8 = 4;
 const COMMAND_NOT_SUPPORTED: u8 = 7;
 const ADDRESS_TYPE_NOT_SUPPORTED: u8 = 8;
 
-/// A request or UDP datagram's destination address.
 enum Target {
     V4(Ipv4Addr),
     Domain(String),
     V6,
 }
 
-/// Reply with `code` and a 0.0.0.0:0 bound address.
 async fn reply(stream: &mut TcpStream, code: u8) -> Result<()> {
     stream.write_all(&[5, code, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
     Ok(())
 }
 
-/// Resolve `name` through the tunnel, so lookups don't leak to the host's DNS.
+/// Through the tunnel: the host's DNS would leak lookups.
 async fn resolve(proxy_tx: &mpsc::Sender<ProxyMessage>, name: String) -> Result<Option<Ipv4Addr>> {
     let (resp, result) = oneshot::channel();
     proxy_tx.send(ProxyMessage::Resolve { name, resp }).await?;
@@ -41,8 +39,7 @@ async fn resolve(proxy_tx: &mpsc::Sender<ProxyMessage>, name: String) -> Result<
 /// The port-forwarded port, and a permit so only one UDP association binds it at a time.
 type InboundPort = Option<(u16, Arc<Semaphore>)>;
 
-/// `inbound_port`: the tunnel port mapped for incoming traffic (see `port_forward.rs`). The first
-/// UDP association binds its engine socket there, so unsolicited DHT/uTP packets reach the client.
+/// The first UDP association binds `inbound_port`, so unsolicited DHT/uTP packets reach the client.
 #[cfg(test)]
 pub async fn run_server(
     proxy_tx: mpsc::Sender<ProxyMessage>,
@@ -52,7 +49,7 @@ pub async fn run_server(
     serve(Arc::new(listener), proxy_tx, inbound_port).await
 }
 
-/// `run_server` on an already bound listener, so callers can report a bind failure up front.
+/// On a bound listener, so callers can report a bind failure up front.
 pub async fn serve(
     listener: Arc<TcpListener>,
     proxy_tx: mpsc::Sender<ProxyMessage>,
@@ -85,7 +82,6 @@ async fn handle_connection(
     proxy_tx: mpsc::Sender<ProxyMessage>,
     inbound: InboundPort,
 ) -> Result<()> {
-    // SOCKS5 handshake
     let mut handshake_buf = [0u8; 2];
     stream.read_exact(&mut handshake_buf).await?;
 
@@ -97,15 +93,12 @@ async fn handle_connection(
     let mut methods = vec![0u8; nmethods];
     stream.read_exact(&mut methods).await?;
 
-    // We only support NO AUTHENTICATION REQUIRED
     if !methods.contains(&0) {
         return Err(anyhow::anyhow!("No supported authentication methods"));
     }
 
-    // Send NO AUTHENTICATION
     stream.write_all(&[5, 0]).await?;
 
-    // SOCKS5 request
     let mut request_header = [0u8; 4];
     stream.read_exact(&mut request_header).await?;
 
@@ -176,7 +169,7 @@ async fn handle_connection(
 
     let connect_msg = ConnectMessage::TCP {
         remote: IpEndpoint::new(IpAddress::Ipv4(ip.into()), port),
-        local_port: 0, // Let the engine choose
+        local_port: 0,
         connect: true,
         resp: resp_tx,
         read: read_tx,
@@ -197,7 +190,6 @@ async fn handle_connection(
     relay(stream, handle, read_rx, proxy_tx).await
 }
 
-/// Copy data both ways between a local TCP stream and an engine TCP socket until both are done.
 pub async fn relay(
     mut stream: TcpStream,
     handle: SocketHandle,
@@ -206,7 +198,6 @@ pub async fn relay(
 ) -> Result<()> {
     let (mut reader, mut writer) = stream.split();
 
-    // Read from client and send to engine
     let f1 = async move {
         let mut buf = [0u8; 4096];
         loop {
@@ -227,7 +218,6 @@ pub async fn relay(
         }
     };
 
-    // Read from engine and send to client
     let f2 = async move {
         while let Some(Some((data, _))) = read_rx.recv().await {
             writer.write_all(&data).await?;
@@ -254,8 +244,7 @@ pub async fn relay(
     }
 }
 
-/// UDP ASSOCIATE: relay datagrams between a local UDP socket and one engine UDP socket until the
-/// client closes the control connection (RFC 1928 section 7).
+/// Ends with the control connection (RFC 1928 section 7).
 async fn udp_associate(
     mut stream: TcpStream,
     proxy_tx: mpsc::Sender<ProxyMessage>,
@@ -299,7 +288,7 @@ async fn udp_associate(
         tokio::select! {
             r = stream.read(&mut control) => {
                 if matches!(r, Ok(0) | Err(_)) {
-                    return Ok(()); // association ends with the control connection
+                    return Ok(());
                 }
             }
             r = relay.recv_from(&mut buf) => {
@@ -347,7 +336,7 @@ async fn udp_associate(
     }
 }
 
-/// Split a SOCKS5 UDP datagram into destination and payload. `None` if malformed or fragmented.
+/// `None` if malformed or fragmented.
 fn parse_udp_header(packet: &[u8]) -> Option<(Target, u16, &[u8])> {
     let (&[0, 0, frag, atyp], rest) = packet.split_first_chunk::<4>()? else {
         return None;
