@@ -1,4 +1,4 @@
-/* ---- Drop-down (js/details.js): a button and a listbox, themed, instead of a native <select> ---- */
+/* `dropdown()` in js/details.js: a native <select>'s macOS menu doesn't match the app. */
 .dropdown {
   position: relative;
 }

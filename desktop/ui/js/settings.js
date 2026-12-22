@@ -1,4 +1,4 @@
-// ---- Settings page: replaces the torrent list; every change applies right away ----
+// Replaces the torrent list; every change applies right away.
 let savedProxyPort;
 function showSettings(open) {
   $("settings-view").hidden = !open;

@@ -1,4 +1,3 @@
-// ---- WireGuard profiles (VPN tab) ----
 // Each: { id, name, address, dns, publicKey, endpoint, keyStore: "keyring" | "file" }
 let profiles = [];
 let activeProfile = null; // the chosen one (settings.activeProfile), if any

@@ -12,15 +12,12 @@ use tokio::net::TcpListener;
 pub struct BridgeSlot {
     running: Option<Bridge>,
     refuser: Option<JoinHandle<()>>,
-    /// Why the VPN isn't running: the last connect failed, or the bridge did. Cleared by the next
-    /// successful connect.
+    /// Cleared by the next successful connect.
     pub vpn_error: Option<String>,
-    /// When `keep_connected` may try again after a failure, and the wait before that (doubling).
     retry_at: Option<std::time::Instant>,
     retry_wait: std::time::Duration,
 }
 
-/// `keep_connected`'s waits after failures: from the first to the longest, then the longest.
 const RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
 const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -31,58 +28,44 @@ impl BridgeSlot {
         )));
     }
 
-    /// A connect or the bridge failed: show why, and wait longer each time before retrying.
     pub fn failed(&mut self, error: String) {
         self.vpn_error = Some(error);
         self.retry_wait = (self.retry_wait * 2).clamp(RETRY_FIRST, RETRY_MAX);
         self.retry_at = Some(std::time::Instant::now() + self.retry_wait);
     }
 
-    /// Connected, or the user chose what to connect with: no wait, and the waits start over.
     pub fn reset_retry(&mut self) {
         self.retry_at = None;
         self.retry_wait = std::time::Duration::ZERO;
     }
 }
 
-/// What the frontend shows; sent back by every bridge command.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     running: bool,
-    /// The held proxy address, or `None` if the port couldn't be bound (see `proxy_error`).
     socks_addr: Option<String>,
     proxy_error: Option<String>,
     settings_error: Option<String>,
     vpn_error: Option<String>,
-    /// The mode this run started in.
     vpn_mode: bool,
-    /// Public address and ports to announce, when port forwarding is on and granted.
     public_ip: Option<String>,
-    /// Why there is no port yet (forwarding keeps retrying).
     forwarding_error: Option<String>,
     public_tcp_port: Option<u16>,
     public_udp_port: Option<u16>,
-    /// The status bar's globe (see `connection_state`) and why.
     connection: &'static str,
     connection_reason: String,
-    /// Nodes in the DHT routing table: 0 until the DHT reaches the network, `None` with DHT off.
+    /// `None` with DHT off.
     dht_nodes: Option<usize>,
-    /// Connections relayed in through the forwarded port since connecting; `None` without
-    /// port forwarding.
+    /// `None` without port forwarding.
     incoming_connections: Option<u64>,
-    /// A profile is chosen, so in VPN mode Clutch is connected or connecting with it.
     has_profile: bool,
 }
 
 /// A live tunnel handshakes every 2 minutes (25 s keepalive); older than this, it's dead.
 const HANDSHAKE_STALE: std::time::Duration = std::time::Duration::from_secs(180);
 
-/// Like qBittorrent's globe: "online" once a peer has connected in, "firewalled" while we can
-/// reach out but nobody has reached in yet, "disconnected" when the network can't be reached.
-/// `vpn`: the running bridge's handshake age and incoming connection count. With VPN
-/// mode off the engine runs directly and only DHT nodes tell whether the network works: "unknown"
-/// with DHT off (`dht_nodes`: `None`).
+/// Like qBittorrent's globe. Without the VPN only DHT nodes tell whether the network works.
 fn connection_state(
     vpn: Option<(Option<std::time::Duration>, u64)>,
     vpn_mode: bool,
@@ -183,8 +166,6 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
     }
 }
 
-/// Start the bridge if it isn't running, and remember the profile and port forwarding choice
-/// once it is.
 pub async fn connect(
     app: &tauri::AppHandle,
     slot: &mut BridgeSlot,
@@ -205,7 +186,7 @@ pub async fn connect(
     let p = profile.clone();
     let conf = profile.to_ini(&blocking(move || p.load_key(&keys_path)).await?);
     if let Some(refuser) = slot.refuser.take() {
-        refuser.abort(); // the bridge's SOCKS5 server takes over the listener
+        refuser.abort();
     }
     // A malformed config panics in the bridge; in its own task that becomes an error, not a crash.
     let listener = socks.clone();
@@ -230,7 +211,7 @@ pub async fn connect(
                 eprintln!("{e}"); // connected anyway; only the remembered values are lost
                 Settings::load(&state.settings_path).unwrap_or_default()
             });
-            // The torrent engine starts now. Before the task below, which may restart it on a newer forwarded port.
+            // Before the task below, which may restart it on a newer forwarded port.
             let forwarded_port = settings.forwarded_port.filter(|_| port_forwarding);
             let route = torrents::Route::Vpn {
                 proxy_port: socks.local_addr().map_err(|e| e.to_string())?.port(),
@@ -252,8 +233,7 @@ pub async fn connect(
     }
 }
 
-/// Point the torrent engine at the forwarded port once granted and whenever it changes, until
-/// the bridge stops (the mapping's sender goes with it).
+/// Until the bridge stops (the mapping's sender goes with it).
 async fn follow_forwarded_port(
     app: tauri::AppHandle,
     mut mapping: tokio::sync::watch::Receiver<native::port_forward::Forwarding>,
@@ -273,7 +253,6 @@ async fn follow_forwarded_port(
     }
 }
 
-/// Save `port` for the next start and point the torrent engine at it.
 async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
     let state = app.state::<AppState>();
     // Renewals report the same port: only a new one is written.
@@ -300,7 +279,6 @@ async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
     }
 }
 
-/// Use this profile and port forwarding choice from now on: saved, then a reconnect with them.
 /// With VPN mode off they are only saved.
 #[tauri::command]
 pub async fn choose_vpn_profile(
@@ -327,8 +305,7 @@ pub async fn choose_vpn_profile(
     Ok(status(&app, &state, &slot).await)
 }
 
-/// Stop torrents, then the bridge (in that order, so trackers can still be told), and hold the
-/// proxy port again.
+/// Torrents first, so trackers can still be told.
 pub async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
     let Some(running) = slot.running.take() else {
         return;
@@ -340,10 +317,8 @@ pub async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
     }
 }
 
-/// In VPN mode, keep the VPN connected with the chosen profile: connect when it isn't (after a
-/// failed connect, once the wait is over), and when a part of the bridge stops by itself, stop
-/// everything and connect again. A tunnel that only lost its server isn't that: nothing gets
-/// through until it recovers, so torrents may wait for it. With no profile chosen it waits.
+/// Reconnects when a part of the bridge stops by itself. A tunnel that only lost its server
+/// isn't that: nothing gets through until it recovers, so torrents may wait for it.
 pub async fn keep_connected(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
     if state.socks.is_err() || state.settings_error.is_some() {

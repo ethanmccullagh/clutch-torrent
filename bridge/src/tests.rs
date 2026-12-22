@@ -45,7 +45,6 @@ fn load_config() -> Ini {
 /// The shared SOCKS5 server's port-forwarded port: its first UDP association binds it.
 const INBOUND_PORT: u16 = crate::port_forward::TUNNEL_PORT;
 
-/// The shared tunnel, engine and SOCKS5 server.
 struct TestEnv {
     control: mpsc::Sender<ProxyMessage>,
     /// Raw IP packets into boringtun, bypassing the engine.
@@ -59,7 +58,6 @@ static RUNTIME: LazyLock<Runtime> =
     LazyLock::new(|| Runtime::new().expect("failed to build the shared test runtime"));
 static ENV: OnceCell<TestEnv> = OnceCell::const_new();
 
-/// Start the shared environment on first use; later calls return the same one.
 async fn test_env() -> &'static TestEnv {
     ENV.get_or_init(|| async {
         RUNTIME
@@ -122,7 +120,6 @@ async fn start_test_environment() -> mpsc::Sender<ProxyMessage> {
     test_env().await.control.clone()
 }
 
-/// Send a Connect message; return the socket handle and its read channel.
 async fn connect(
     control: &mpsc::Sender<ProxyMessage>,
     make: impl FnOnce(
@@ -141,7 +138,6 @@ async fn connect(
     (handle.await.unwrap().expect("socket creation failed"), read)
 }
 
-/// Wait up to 5 s for one received packet; panic on timeout, EOF or closed channel.
 async fn recv_packet(
     read: &mut mpsc::Receiver<SocketReadChannel>,
 ) -> (bytes::Bytes, smoltcp::wire::IpEndpoint) {
@@ -153,7 +149,6 @@ async fn recv_packet(
     }
 }
 
-/// Build a raw IPv4 ICMP Echo Request
 fn create_icmp_packet(src: [u8; 4], dst: [u8; 4]) -> Vec<u8> {
     let builder = PacketBuilder::ipv4(src, dst, 255).icmpv4_echo_request(1234, 1); // ID, Seq
 

@@ -38,7 +38,6 @@ async fn main() {
         }
     };
     println!("SOCKS5 server listening on {socks_addr}");
-    // With --forward, the mapping is printed when the server grants it.
     if let Some(mut mapping) = bridge.mapping.clone() {
         tokio::spawn(async move {
             loop {

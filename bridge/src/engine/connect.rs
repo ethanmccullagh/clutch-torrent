@@ -23,7 +23,7 @@ const UDP_BUFFER_SIZE: usize = UDP_PACKETS * MTU;
 const ICMP_BUFFER_SIZE: usize = MTU;
 const EPHEMERAL_PORTS: std::ops::RangeInclusive<u16> = 49152..=65535;
 
-/// The new socket and its local port (ICMP has none), or why it couldn't be opened.
+/// ICMP sockets have no local port.
 type Opened = Result<(SocketHandle, Option<u16>), String>;
 
 impl Engine {
@@ -117,7 +117,6 @@ impl Engine {
         Ok((self.sockets.add(socket), None))
     }
 
-    /// `requested`, or a free ephemeral port if it is 0.
     fn pick_port(&self, requested: u16) -> Result<u16, String> {
         if requested != 0 {
             return Ok(requested);
@@ -133,8 +132,7 @@ impl Engine {
         }
     }
 
-    /// Answer TCP connects and listens whose handshake finished: the handle if it was
-    /// established, `None` if it was refused or timed out.
+    /// Replies `None` to connects that were refused or timed out.
     pub(super) fn finish_connects(&mut self) -> bool {
         let mut moved = false;
         for (handle, conn) in self.connections.iter_mut() {

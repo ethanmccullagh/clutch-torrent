@@ -7,8 +7,7 @@ use tokio::sync::mpsc;
 /// the wg-quick default. Larger packets get fragmented or dropped on a standard 1500 path.
 pub const MTU: usize = 1420;
 
-/// smoltcp device backed by channels. The engine owns the tunnel receiver (so it can await it)
-/// and pushes received packets into `inbox` before polling.
+/// The engine owns the tunnel receiver (so it can await it) and fills `inbox` before polling.
 pub struct QueueDevice {
     pub inbox: VecDeque<Vec<u8>>,
     // Unbounded: smoltcp can't wait for room, so a bounded channel would drop packets. TCP windows
@@ -61,7 +60,6 @@ impl Device for QueueDevice {
     }
 }
 
-// Tokens required by smoltcp to manage buffers
 pub struct ChannelRxToken {
     buffer: Vec<u8>,
 }
@@ -71,7 +69,6 @@ impl RxToken for ChannelRxToken {
     where
         F: FnOnce(&mut [u8]) -> R,
     {
-        //println!("ENGINE: packet received");
         f(&mut self.buffer)
     }
 }
@@ -84,7 +81,6 @@ impl<'a> TxToken for ChannelTxToken<'a> {
     where
         F: FnOnce(&mut [u8]) -> R,
     {
-        //println!("ENGINE: TRANSMIT");
         let mut buffer: Vec<u8> = vec![0u8; len];
         let result: R = f(&mut buffer);
 

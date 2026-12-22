@@ -1,4 +1,3 @@
-/* ---- Snackbar ---- */
 .snackbar {
   position: fixed;
   left: 50%;
@@ -7,7 +6,7 @@
   max-width: min(36rem, 90vw);
   padding: 0.75rem 1rem;
   border-radius: var(--radius);
-  background: var(--inverse-surface); /* Material 3 snackbar */
+  background: var(--inverse-surface);
   color: var(--inverse-on-surface);
   box-shadow: var(--elevation-3);
   cursor: pointer;

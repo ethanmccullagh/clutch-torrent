@@ -27,7 +27,6 @@ use tokio::task::{AbortHandle, JoinSet};
 
 pub const DEFAULT_SOCKS_PORT: u16 = 1080;
 
-/// Bind the SOCKS5 listener on localhost. Port 0 picks a free port.
 pub async fn bind_socks(port: u16) -> Result<Arc<TcpListener>> {
     let listener = TcpListener::bind(("127.0.0.1", port))
         .await
@@ -35,9 +34,8 @@ pub async fn bind_socks(port: u16) -> Result<Arc<TcpListener>> {
     Ok(Arc::new(listener))
 }
 
-/// Hold the SOCKS5 port while the bridge is stopped: accept and close every connection, so
-/// clients fail at once instead of hanging, and no other program can bind the port. Runs until
-/// aborted; abort it before starting a bridge on the same listener.
+/// Holds the port while the bridge is stopped: clients fail at once instead of hanging, and no
+/// other program can bind it. Abort it before starting a bridge on the same listener.
 pub async fn refuse_connections(listener: Arc<TcpListener>) {
     loop {
         if let Ok((stream, _)) = listener.accept().await {
@@ -47,22 +45,18 @@ pub async fn refuse_connections(listener: Arc<TcpListener>) {
 }
 
 pub struct Bridge {
-    /// Engine and SOCKS5 server; each yields its name when it stops.
     tasks: JoinSet<&'static str>,
     tunnel_tasks: Vec<AbortHandle>,
-    /// The port mapping (or why there is none yet), if forwarding was requested; follows every
-    /// change. The torrent client must announce `tcp_port`.
+    /// The torrent client must announce its `tcp_port`.
     pub mapping: Option<watch::Receiver<Forwarding>>,
     tunn: Arc<Mutex<boringtun::noise::Tunn>>,
     incoming: Arc<AtomicU64>,
 }
 
 impl Bridge {
-    /// Start everything with the WireGuard config `conf`, serving SOCKS5 on `socks` (from
-    /// `bind_socks`). With `forward_to`, forwards a port: incoming TCP goes to the port on
-    /// 127.0.0.1 it holds (closed while `None`), so set it only while the torrent client listens
-    /// there. Errors a user can fix are returned; port forwarding problems are in `mapping`
-    /// instead, as it keeps retrying. A malformed config still panics.
+    /// Incoming TCP goes to the 127.0.0.1 port in `forward_to` (closed while `None`): set it only
+    /// while the torrent client listens there. Port forwarding problems go to `mapping`, not the
+    /// result, as it keeps retrying. A malformed config panics.
     pub async fn start(
         conf: Ini,
         forward_to: Option<watch::Receiver<Option<u16>>>,
@@ -112,9 +106,7 @@ impl Bridge {
         Ok(bridge)
     }
 
-    /// Stop everything and wait until the engine and SOCKS5 server are gone, so nothing else is
-    /// accepting on the SOCKS5 listener when this returns. (Dropping the Bridge stops it in the
-    /// background.)
+    /// Returns once nothing accepts on the SOCKS5 listener. Dropping stops it in the background.
     pub async fn stop(mut self) {
         for task in &self.tunnel_tasks {
             task.abort();
@@ -122,18 +114,16 @@ impl Bridge {
         self.tasks.shutdown().await;
     }
 
-    /// Time since the last completed WireGuard handshake; `None` before the first. With the
-    /// 25 s keepalive a live tunnel handshakes every 2 minutes, so much older means it's dead.
+    /// A live tunnel handshakes every 2 minutes (25 s keepalive): much older means it's dead.
     pub async fn handshake_age(&self) -> Option<Duration> {
         self.tunn.lock().await.stats().0
     }
 
-    /// Incoming connections relayed through the forwarded port since the bridge started.
     pub fn incoming_connections(&self) -> u64 {
         self.incoming.load(Ordering::Relaxed)
     }
 
-    /// What stopped by itself, if anything: the bridge can't work any more and should be stopped.
+    /// A part that stopped by itself: the bridge can't work any more.
     pub fn failed(&mut self) -> Option<&'static str> {
         if self.tunnel_tasks.iter().any(|task| task.is_finished()) {
             return Some("WireGuard tunnel");
@@ -143,7 +133,6 @@ impl Bridge {
             .map(|task| task.unwrap_or("a task (panicked)"))
     }
 
-    /// Wait until the engine or the SOCKS5 server stops; returns which one.
     pub async fn wait(&mut self) -> &'static str {
         match self.tasks.join_next().await {
             Some(Ok(name)) => name,
@@ -168,8 +157,7 @@ mod socks_port_tests {
     use super::*;
     use tokio::io::AsyncReadExt;
 
-    /// No handshake here, so this can't disturb the shared tunnel: the peer is a local port
-    /// nothing answers on.
+    /// The peer is a dead local port, so no handshake disturbs the shared tunnel.
     #[tokio::test]
     async fn a_stopped_part_is_reported() {
         let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=";
@@ -193,7 +181,6 @@ mod socks_port_tests {
         }
     }
 
-    /// While refusing, the port stays taken and connections are closed at once.
     #[tokio::test]
     async fn refused_port_is_held_and_closes_connections() {
         let listener = bind_socks(0).await.unwrap();

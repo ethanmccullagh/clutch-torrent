@@ -19,13 +19,10 @@ struct Env {
     torrent: Arc<ManagedTorrent>,
     /// The WireGuard server, `ip:port`.
     endpoint: String,
-    /// The bridge's SOCKS5 port.
     proxy_port: u16,
-    /// Ubuntu's .torrent file, as downloaded.
     file: Vec<u8>,
 }
 
-/// The shared environment and the lock that keeps tests one at a time.
 async fn env() -> (MutexGuard<'static, ()>, &'static Env) {
     let guard = LOCK.lock().await;
     let env = ENV
@@ -34,8 +31,7 @@ async fn env() -> (MutexGuard<'static, ()>, &'static Env) {
     (guard, env)
 }
 
-/// Start a bridge on a free port, a session through it, and add Ubuntu's server ISO
-/// torrent (HTTPS tracker only).
+/// Ubuntu's server ISO torrent: HTTPS tracker only.
 async fn start() -> Env {
     let config =
         std::env::var("WG_CONFIG_PATH").unwrap_or_else(|_| "../../cachy3-CA-1208.conf".to_string());
@@ -77,7 +73,6 @@ async fn start() -> Env {
 }
 
 impl Env {
-    /// Poll the torrent's peer stats once a second until `done` or `secs` pass.
     async fn wait_for(&self, secs: u64, done: impl Fn(&librqbit::TorrentStats) -> bool) -> bool {
         wait_for(&self.torrent, secs, done).await
     }
@@ -167,7 +162,7 @@ async fn udp_only_session(
 /// The engine's lifecycle: nothing runs until started; switching from direct to the VPN
 /// stops the direct session first; a new forwarded port restarts the session, which then
 /// announces it, listens on a port of its own (even with the forwarded one taken by another
-/// program: B1) that it tells the bridge, and still has its torrents, not paused; the same
+/// program) that it tells the bridge, and still has its torrents, not paused; the same
 /// route again changes nothing; stopping tells the bridge nothing listens.
 #[tokio::test(flavor = "multi_thread")]
 async fn engine_routes_and_restarts() {
@@ -251,7 +246,7 @@ async fn engine_routes_and_restarts() {
     assert_eq!(*engine.listening().borrow(), None, "listening after stop");
 }
 
-/// F15: names that would leave the download folder, or that Windows refuses, aren't
+/// Names that would leave the download folder, or that Windows refuses, aren't
 /// categories; duplicate categories (in any case) aren't saved.
 #[test]
 fn category_names_are_checked() {
@@ -291,7 +286,7 @@ fn category_names_are_checked() {
     assert!(default("TV Shows").check().is_err());
 }
 
-/// F15: where `add_to` puts files. One file: straight into the category or subcategory.
+/// Where `add_to` puts files. One file: straight into the category or subcategory.
 /// Several files: straight into a subcategory, but into a folder named after the torrent
 /// with only a category. Needs no tunnel: the proxy port refuses everything.
 #[tokio::test(flavor = "multi_thread")]

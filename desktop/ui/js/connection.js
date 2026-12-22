@@ -1,4 +1,3 @@
-// ---- Connection (the VPN bridge) ----
 const CONNECTION_LABELS = {
   online: "Online",
   firewalled: "Firewalled",

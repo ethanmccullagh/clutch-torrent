@@ -1,4 +1,3 @@
-// ---- Torrents tab ----
 function reportInvalid(input) {
   if (input.checkValidity()) return false;
   notify(`${input.labels[0].textContent}: ${input.validationMessage}`);

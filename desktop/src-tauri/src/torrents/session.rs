@@ -35,7 +35,6 @@ pub(super) fn session_options(
         fastresume,
         ratelimits: settings.limits(),
         peer_limit: Some(settings.peer_limit()),
-        // Not set: identity, block/allow lists, storage, runtime and tracing settings.
         ..Default::default()
     };
 
@@ -58,17 +57,14 @@ pub(super) fn session_options(
 
     SessionOptions {
         // ---- Routing through the VPN ----
-        // Every outgoing peer connection and tracker request goes through the proxy, and the DHT
-        // (SOCKS5 UDP ASSOCIATE) with it. socks5h sends hostnames (trackers, DHT bootstrap nodes)
-        // to the bridge, so DNS is resolved inside the tunnel.
+        // socks5h: hostnames go to the bridge, so DNS is resolved inside the tunnel.
         connect: Some(ConnectionOptions {
             proxy_url: Some(format!("socks5h://127.0.0.1:{proxy_port}")),
             ..Default::default()
         }),
         // The tunnel is IPv4 only, so IPv6 peers can't be reached through it.
         ipv4_only: true,
-        // Binds sockets to a real network interface. The VPN is not an interface here (the
-        // tunnel runs in user space), so this stays unset.
+        // The tunnel runs in user space: there is no VPN interface to bind to.
         bind_device_name: None,
         // Local service discovery: multicast on the local network, so off.
         disable_local_service_discovery: true,

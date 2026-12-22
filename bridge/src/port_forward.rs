@@ -31,22 +31,19 @@ pub struct Mapping {
     pub public_ip: Ipv4Addr,
     pub tcp_port: u16,
     pub udp_port: u16,
-    /// Seconds the server keeps the mapping (Proton grants 60).
+    /// Seconds (Proton grants 60).
     pub lifetime: u32,
 }
 
-/// The current mapping, or why there is none (forwarding keeps retrying).
+/// An error until the server grants a port; forwarding keeps retrying.
 pub type Forwarding = Result<Mapping, String>;
 
 /// Waits between failed NAT-PMP attempts; the last repeats. Proton's NAT-PMP sometimes doesn't
 /// answer or refuses for a while, e.g. right after connecting.
 const BACKOFF_SECS: [u64; 6] = [1, 2, 4, 8, 15, 30];
 
-/// Ask the VPN server for a port (TCP and UDP) and forward incoming TCP connections to
-/// 127.0.0.1:<`forward_to`>, in the background until the engine stops; while `forward_to` is
-/// `None` they are closed. Never fails: the returned state is an error until the server grants a
-/// port, and follows every change. `incoming` counts the connections handed to the client: proof
-/// that peers can reach it.
+/// Runs until the engine stops. Incoming TCP is closed while `forward_to` is `None`. `incoming`
+/// counts connections handed to the client: proof that peers can reach it.
 pub fn start_port_forward(
     proxy_tx: mpsc::Sender<ProxyMessage>,
     incoming: Arc<AtomicU64>,
@@ -129,8 +126,6 @@ impl std::fmt::Display for Mapping {
     }
 }
 
-/// Keep one listening socket on `TUNNEL_PORT`; forward each accepted connection to the client
-/// on 127.0.0.1:<`forward_to`>.
 async fn accept_loop(
     proxy_tx: mpsc::Sender<ProxyMessage>,
     forward_to: watch::Receiver<Option<u16>>,
@@ -183,7 +178,7 @@ async fn accept_loop(
     }
 }
 
-/// NAT-PMP (RFC 6886) client talking to the gateway from an engine UDP socket.
+/// NAT-PMP (RFC 6886) from an engine UDP socket.
 struct NatPmp {
     proxy_tx: mpsc::Sender<ProxyMessage>,
     handle: SocketHandle,
@@ -213,7 +208,6 @@ impl NatPmp {
         })
     }
 
-    /// Request (or renew) TCP and UDP mappings for `port`.
     async fn map(&mut self, port: u16) -> Result<Mapping> {
         let public = self.request(0, 0).await?;
         let udp = self.request(1, port).await?;
@@ -227,8 +221,7 @@ impl NatPmp {
         })
     }
 
-    /// Send one request; return its reply (checked: opcode, result code, length). UDP can lose
-    /// packets, so it tries 3 times.
+    /// Tries 3 times, as UDP can lose packets.
     async fn request(&mut self, opcode: u8, internal_port: u16) -> Result<Bytes> {
         let reply_len = if opcode == 0 { 12 } else { 16 };
         for _ in 0..3 {

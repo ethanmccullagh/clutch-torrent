@@ -30,7 +30,7 @@ GitHub issues aren't used. Finished work isn't kept here; git has it.
 |---|---|---|---|---|
 | C1 | Medium | Bridge | A UDP ASSOCIATE resolves hostnames inside its relay loop (`socks5.rs`, `udp_associate`), so one slow DNS lookup holds up every datagram of that association (the DHT and UDP trackers share it) until smoltcp gives up. Resolve in a separate task, then send. | Idea |
 | C2 | Low | Repo | `profile.json.gz`, a 95 KB profiler dump, was committed in `f1b156c`. Remove it and add it to `.gitignore`. | Idea |
-| C3 | Low | Bridge | `wireguard.rs` still has commented-out debug `println!`s, and prints "wrong endpoint" on stdout for every stray packet. Delete the comments, and only print that line with `TRACE_PACKETS`. | Idea |
+| C3 | Low | Bridge | `wireguard.rs` prints "wrong endpoint" on stdout for every stray packet. Only print it with `TRACE_PACKETS`. (The commented-out `println!`s are gone.) | Idea |
 | C4 | Low | App | `keep_connected` checks every second whether a part of the bridge stopped. `Bridge::wait` could make it event-driven (the tunnel tasks would need to be awaited too). | Idea |
 | C5 | Low | Bridge | The engine→tunnel channel (`vpn_sender`) is unbounded, so memory grows without limit if UDP sends stall. A bounded channel would drop packets instead, which TCP recovers from. | Idea |
 | C6 | Low | Tests | `torrents::tests::downloads_through_vpn_without_leaks` lists sockets with `ss`, which is Linux only, so it always fails on macOS (found 2026-12-18). Use `lsof -i -n -P -a -p <pid>` on macOS. | Idea |

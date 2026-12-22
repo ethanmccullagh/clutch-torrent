@@ -29,8 +29,7 @@ use std::net::Ipv4Addr;
 use std::sync::LazyLock;
 use tokio::sync::{mpsc, oneshot};
 
-/// Printing every packet is slow, so it's opt-in: set `TRACE_PACKETS`. Always on in tests, where
-/// the trace is only shown for failures. Also shows routine socket events (sockets pruned).
+/// Opt-in, as printing every packet is slow. On in tests, which only show output on failure.
 static TRACE_PACKETS: LazyLock<bool> =
     LazyLock::new(|| cfg!(test) || std::env::var_os("TRACE_PACKETS").is_some());
 
@@ -67,7 +66,6 @@ pub async fn run_engine(
     }
 }
 
-/// Sleep for smoltcp's requested delay, or forever if it has no pending timers.
 async fn sleep_for(delay: Option<Duration>) {
     match delay {
         Some(d) => tokio::time::sleep(d.into()).await,
@@ -81,9 +79,8 @@ pub struct Engine {
     sockets: SocketSet<'static>,
     connections: HashMap<SocketHandle, Connection>,
     wake: mpsc::UnboundedSender<SocketHandle>,
-    /// Local ports in use, so an engine-picked port never collides.
     used_ports: HashSet<u16>,
-    /// The VPN gateway (the config's DNS server), which also answers NAT-PMP.
+    /// The config's DNS server, which also answers NAT-PMP.
     gateway: Ipv4Address,
     dns: SocketHandle,
     dns_queries: Vec<(smoltcp_dns::QueryHandle, oneshot::Sender<Option<Ipv4Addr>>)>,
@@ -122,7 +119,6 @@ impl Engine {
         self.iface.poll_delay(Instant::now(), &self.sockets)
     }
 
-    /// Move data between smoltcp and the channels until nothing more can move.
     pub fn service(&mut self) {
         loop {
             // `|` not `||`: all must run every pass.

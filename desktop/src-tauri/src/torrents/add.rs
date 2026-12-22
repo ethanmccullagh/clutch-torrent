@@ -2,8 +2,6 @@ use anyhow::Context;
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session};
 use std::sync::Arc;
 
-/// Add a magnet link or .torrent file, paused unless `start`, into the session's folder (see
-/// `add_to`).
 #[cfg(test)]
 pub async fn add(
     session: &Arc<Session>,
@@ -13,14 +11,7 @@ pub async fn add(
     add_to(session, add, start, None, None).await
 }
 
-/// Add a magnet link or .torrent file, paused unless `start`, into `<session folder>/<category>`
-/// or `<category>/<subcategory>` (F15); without a category, into the session's folder. With a
-/// subcategory a multi-file torrent's files go straight into it; with only a category (and
-/// without one) they get a folder named after the torrent, so nothing spills loose. Fails if
-/// the session is stopped meanwhile (a magnet link can wait long for its metadata): the torrent
-/// would go to a session that's gone, which would also overwrite the list the next session saves.
-/// What a torrent holds, before it's added: its name, and each file's path in it and size.
-/// For a magnet link this fetches the metadata from peers, so it can take a while.
+/// A magnet link's metadata comes from peers, so this can take a while.
 pub async fn preview(
     session: &Arc<Session>,
     add: AddTorrent<'_>,
@@ -52,6 +43,9 @@ pub async fn preview(
     Ok((name, files))
 }
 
+/// With a subcategory a multi-file torrent's files go straight into it; otherwise they get a
+/// folder named after the torrent, so nothing spills loose. Fails if the session stops meanwhile:
+/// adding to a gone session would overwrite the list the next session saves.
 pub async fn add_to(
     session: &Arc<Session>,
     mut add: AddTorrent<'_>,
@@ -113,8 +107,7 @@ pub async fn add_to(
     }
 }
 
-/// A category or subcategory name (F15), trimmed, or why it can't be one: names become folders,
-/// so nothing that could leave the downloads folder or that Windows refuses.
+/// Names become folders: nothing that could leave the download folder or that Windows refuses.
 pub fn check_folder_name(name: &str) -> anyhow::Result<&str> {
     let name = name.trim();
     if name.is_empty() {

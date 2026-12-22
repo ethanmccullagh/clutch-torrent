@@ -21,7 +21,7 @@ impl Engine {
         }
     }
 
-    /// Answer DNS queries that have finished (smoltcp retries and times them out itself).
+    /// smoltcp retries and times out queries itself.
     pub(super) fn finish_queries(&mut self) -> bool {
         let socket = self.sockets.get_mut::<dns::Socket>(self.dns);
         let mut moved = false;

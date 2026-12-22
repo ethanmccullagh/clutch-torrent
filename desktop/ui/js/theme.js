@@ -11,5 +11,4 @@ function setTheme(theme) {
   window.__TAURI__.core.invoke("set_theme", { theme }).catch((error) => notify(`Couldn't save the theme: ${error}`));
 }
 
-// Dark unless the user picked light.
 document.documentElement.dataset.theme = window.__CLUTCH_THEME__ === "light" ? "light" : "dark";

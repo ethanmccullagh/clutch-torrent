@@ -1,4 +1,3 @@
-// ---- Toolbar: acts on the selected torrent ----
 const STARTABLE = ["paused", "error"];
 const STOPPABLE = ["checking", "downloading", "seeding"];
 const selectedTorrent = () => torrents.find((t) => t.id === selectedId);

@@ -1,8 +1,7 @@
-// ---- Categories (F15): a folder per category, subcategories typed when adding ----
-// The download folder, for the Add dialog's "Saved in" line; null until settings are read.
+// For the Add dialog's "Saved in" line.
 let addFolder = null;
 
-// Why `name` can't be a category or subcategory, or null. The engine checks the same.
+// The engine checks the same.
 function folderNameProblem(name) {
   if (!name) return "can't be empty";
   if (name.length > 100) return "is longer than 100 characters";
@@ -33,7 +32,6 @@ $("open-add").addEventListener("click", async () => {
 let addSettings = null; // read when the Add dialog opens
 let addingTorrent = null; // { name, args }: chosen in the Add dialog, waiting for a category
 
-// Opens the category dialog for the torrent just chosen in the Add dialog.
 function chooseCategoryFor(torrent) {
   addingTorrent = torrent;
   smartSorting = addSettings.smartSorting;
@@ -51,7 +49,7 @@ function chooseCategoryFor(torrent) {
   showPreview(torrent);
 }
 
-// The torrent's files under its name; Add doesn't wait for them.
+// Add doesn't wait for the files.
 async function showPreview(torrent) {
   // Messages go in the box, which has a fixed height: the dialog doesn't resize when files arrive.
   const say = (text) => $("preview-files").replaceChildren(element("p", "preview-message", text));
@@ -122,7 +120,7 @@ function fileTree(files) {
   return ul;
 }
 
-// The category drop-down (see `dropdown`); "" is no category.
+// "" is no category.
 let chosenCategory = "";
 const optionLabel = (value) => value || "No category";
 const categoryDropdown = dropdown($("add-category"), $("add-category-options"), (value) => {
@@ -192,7 +190,6 @@ function mediaKind(name, files) {
   return "misc";
 }
 
-// The category for a kind, by its name; null if none fits.
 const KIND_CATEGORY = {
   show: /\b(tv|shows?|series)\b/i,
   movie: /\b(movies?|films?|cinema)\b/i,

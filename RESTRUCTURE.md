@@ -108,11 +108,14 @@ and comments. Phases 3–4 move code.
 
 ### Phase 2: comments in the bridge
 
+Done, along with step 4 of phases 3 and 4. Rule and trap comments stayed in place, shortened,
+until phase 1 moves them into the notes.
+
 About 160 comment lines in 1,600 lines of code.
 
 1. Go file by file through `bridge/src`, applying the comment rules. A rule found in a comment goes
    to the folder note.
-2. C3 (commented-out `println!`s in `wireguard.rs`) is done as part of this phase.
+2. Done: the commented-out `println!`s in `wireguard.rs` (part of C3) are gone.
 3. Check: `cargo test`, `cargo clippy`.
 
 The bridge goes first because it is already split into folders, so the method can be tried

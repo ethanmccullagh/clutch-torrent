@@ -13,7 +13,6 @@ pub enum Kind {
     Icmp,
 }
 
-/// Engine-side state for one socket.
 pub struct Connection {
     pub read: mpsc::Sender<SocketReadChannel>,
     /// TCP data waiting for room in the smoltcp send buffer.
@@ -23,7 +22,6 @@ pub struct Connection {
     /// Wakes the engine when the reader drops its end, so the socket gets closed.
     closed_watch: AbortHandle,
     pub eof_sent: bool,
-    /// Local port to free when the socket is removed.
     pub reserved_port: Option<u16>,
     /// TCP: the Connect reply, held until the handshake succeeds or fails.
     pub connecting: Option<oneshot::Sender<Option<SocketHandle>>>,

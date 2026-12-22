@@ -1,4 +1,3 @@
-// ---- Details panel (F14): the selected torrent, read only, refreshed while shown ----
 // Shown while a torrent is selected. Collapsed to its header with its button; remembered.
 let detailsCollapsed = localStorage.getItem("detailsCollapsed") === "true";
 // From the last bridge_status: incoming connections through the forwarded port, or null.
@@ -135,7 +134,6 @@ function dropdown(button, list, onPick) {
   return control;
 }
 
-// Label/value rows; a value may be an element.
 function detailsRows(rows) {
   const dl = element("dl");
   for (const [label, value] of rows) {
@@ -146,7 +144,7 @@ function detailsRows(rows) {
   return dl;
 }
 
-// A list of items, each a name and lines of info (element or [text, className]), or `none`.
+// Each item: a name and lines of info (element or [text, className]).
 function detailsList(items, none) {
   if (!items.length) return [element("p", "details-none", none)];
   const ul = element("ul", "details-list");

@@ -1,4 +1,3 @@
-/* ---- Categories (F15): the list in Settings → Categories ---- */
 /* A box of its own that scrolls once it's full, so a long list doesn't push the rest down. */
 .category-list {
   list-style: none;

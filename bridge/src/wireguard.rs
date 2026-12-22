@@ -1,5 +1,3 @@
-//! The encrypted side of the tunnel: boringtun, and the tasks that exchange packets with the peer.
-
 use crate::config::decode_key;
 use anyhow::Result;
 use boringtun::noise::errors::WireGuardError;
@@ -90,7 +88,6 @@ async fn udp_recv_task(
     let mut decrypted_buf = [0u8; 4096];
 
     loop {
-        //println!("-->RECEIVE: waiting");
         let (len, addr) = match socket.recv_from(&mut buffer).await {
             Ok(r) => r,
             Err(e) => {
@@ -99,8 +96,6 @@ async fn udp_recv_task(
             }
         };
         {
-            //println!("-->BORING RECEIVE: packet received from network");
-
             if addr != endpoint {
                 println!("-->RECEIVE: wrong endpoint");
                 continue;
@@ -111,18 +106,14 @@ async fn udp_recv_task(
             loop {
                 match result {
                     TunnResult::Done => {
-                        //println!("-->RECEIVE: Done!");
                         break;
                     }
                     TunnResult::WriteToNetwork(b) => {
-                        //print_packet(b);
                         if let Err(e) = socket.send_to(b, addr).await {
                             eprintln!("WireGuard UDP send to {addr} failed: {e}");
                         }
 
-                        //println!("-->Boring RECEIVE: packet sent to network");
-
-                        //loopback to keep unpacking
+                        // Until boringtun has nothing more queued.
                         result = tunn.decapsulate(None, &[], &mut decrypted_buf);
                     }
                     TunnResult::WriteToTunnelV4(b, _) => {
@@ -130,9 +121,8 @@ async fn udp_recv_task(
                             eprintln!("engine channel closed, stopping WireGuard receive task");
                             return;
                         }
-                        //println!("-->BORING RECEIVE: packet sent to channel");
 
-                        //loopback to keep unpacking
+                        // Until boringtun has nothing more queued.
                         result = tunn.decapsulate(None, &[], &mut decrypted_buf);
                     }
                     TunnResult::Err(e) => {
@@ -159,15 +149,12 @@ async fn udp_transmit_task(
 ) {
     let mut buffer = [0u8; 4096];
     loop {
-        //println!("-->TRANSMIT: waiting");
         // None means the engine dropped its sender; looping on it would spin forever.
         let Some(msg) = receiver.recv().await else {
             eprintln!("engine channel closed, stopping WireGuard transmit task");
             return;
         };
         {
-            //println!("-->BORING TRANSMIT: packet received from channel");
-
             let mut tunn = t.lock().await;
 
             match tunn.encapsulate(msg.as_slice(), &mut buffer) {
@@ -175,7 +162,6 @@ async fn udp_transmit_task(
                     if let Err(e) = socket.send_to(encrypted_bytes, &endpoint).await {
                         eprintln!("WireGuard UDP send to {endpoint} failed: {e}");
                     }
-                    //println!("-->BORING TRANSMIT: packet sent to network");
                 }
                 TunnResult::Err(e) => eprintln!("WireGuard encapsulate error: {e:?}"),
                 _ => {}

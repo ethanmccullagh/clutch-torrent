@@ -18,24 +18,19 @@ use vpn::BridgeSlot;
 
 struct AppState {
     settings_path: PathBuf,
-    /// Where torrents go unless the settings name another folder.
     download_dir: PathBuf,
-    /// Private keys the user chose to keep in a file because no keyring was running.
     keys_path: PathBuf,
-    /// The SOCKS5 listener, bound at startup and held until the app exits, or why it couldn't be
-    /// bound (with VPN mode off, it isn't). While the bridge is stopped, `refuse_connections` keeps the port taken, so no other
-    /// program can receive traffic meant for the proxy.
+    /// Held until exit (kill switch). An error with VPN mode off.
     socks: Result<Arc<TcpListener>, String>,
-    /// The mode this run started in; the saved one may have changed since.
+    /// This run's mode; the saved one may have changed since.
     vpn_mode: bool,
-    /// Why the settings couldn't be read at startup. Nothing runs then: it isn't known whether a
-    /// VPN was set up.
+    /// Nothing runs then: it isn't known whether a VPN was set up.
     settings_error: Option<String>,
     /// In an Arc so startup can lock it before any command runs (see `main`).
     bridge: Arc<Mutex<BridgeSlot>>,
 }
 
-/// Run blocking work (the keyring may wait for the user to unlock it) off the async threads.
+/// The keyring may block, waiting for the user to unlock it.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -45,17 +40,14 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn main() {
-    // librqbit reports tracker and peer problems only through `tracing`, tracker errors at debug
-    // (rare: one announce per interval). Override with RUST_LOG, e.g. RUST_LOG=librqbit=debug
-    // for every peer connection.
+    // librqbit reports tracker errors only through `tracing`, at debug. Override with RUST_LOG.
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "warn,librqbit=info,librqbit_tracker_comms=debug".into()),
         )
         .init();
-    // macOS starts apps with 256 open files; peers, their SOCKS5 connections (two sockets each,
-    // both in this process) and torrent files use that up at once, and the bridge's accept fails.
+    // macOS allows 256 open files; peers (two sockets each, via SOCKS5) use that up at once.
     if let Err(e) = librqbit::try_increase_nofile_limit() {
         eprintln!("can't raise the open file limit: {e:#}");
     }
@@ -82,8 +74,7 @@ fn main() {
                 }
             }
 
-            // The window is created here, not from tauri.conf.json ("create": false), so the
-            // saved theme can be set before any page script runs (read by js/theme.js).
+            // Created here ("create": false) so the theme is set before any page script runs.
             let theme = serde_json::to_string(&settings.theme)?;
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .initialization_script(format!("window.__CLUTCH_THEME__ = {theme};"))
@@ -107,10 +98,9 @@ fn main() {
             let mut slot = BridgeSlot::default();
             slot.vpn_error = old_config_error;
             if let Ok(listener) = &socks {
-                slot.refuse(listener); // hold the port until the bridge starts
+                slot.refuse(listener);
             }
-            // The torrent list is kept between sessions in `saved`. In VPN mode the engine starts
-            // once it's connected (`connect`); otherwise now, like plain rqbit.
+            // In VPN mode the engine starts once connected (`vpn::connect`).
             let download_dir = app
                 .path()
                 .download_dir() // an error on Linux without a configured Downloads folder
@@ -142,14 +132,12 @@ fn main() {
             });
             let socks_ok = socks.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
-            // Connect with the last profile that worked. The lock is taken before AppState is
-            // managed, so no command holds it yet, and the page's first bridge_status waits for
-            // the result.
+            // Locked before AppState is managed, so the page's first bridge_status waits for this.
             let auto_connect = settings
                 .active_profile
                 .filter(|_| socks_ok)
                 .map(|id| (id, bridge.clone().try_lock_owned().expect("nothing holds it yet")));
-            // Before the auto-connect task, which uses it (B4).
+            // Before the auto-connect task, which uses it.
             app.manage(AppState {
                 settings_path,
                 download_dir,

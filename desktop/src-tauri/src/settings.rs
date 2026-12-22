@@ -7,29 +7,24 @@ use std::path::PathBuf;
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
-/// Saved in `<app config dir>/settings.json`. The proxy port is read once at startup.
+/// `<app config dir>/settings.json`.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    /// The bridge's SOCKS5 port on 127.0.0.1.
+    /// Read once at startup.
     pub proxy_port: u16,
-    /// Torrents only run through the VPN (on), or directly, without the bridge and its proxy
-    /// (off). Read once at startup, so one run never switches. `None`: saved before this setting
-    /// (see `uses_vpn`).
+    /// Read once at startup, so one run never switches. `None`: saved before it existed.
     #[serde(default)]
     pub vpn_mode: Option<bool>,
-    /// WireGuard profiles; their private keys are in the keyring (see `profiles`).
     pub profiles: Vec<Profile>,
-    /// Profile and port forwarding choice from the last successful connect.
     pub active_profile: Option<String>,
     pub port_forwarding: bool,
-    /// Before profiles: the config file of the last successful connect. Imported as a profile
-    /// at startup, and dropped by the next successful connect.
+    /// From before profiles: imported as one at startup, dropped by the next connect.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub config_path: String,
-    /// The last port the VPN server forwarded; the torrent engine starts on it.
+    /// The engine starts on it, so a normal start needs no restart.
     pub forwarded_port: Option<u16>,
-    /// "light" or "dark". Given to the page before it loads (see `main`), so there's no flash.
+    /// "light" or "dark".
     pub theme: String,
     #[serde(flatten)]
     pub torrents: TorrentSettings,
@@ -52,16 +47,14 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// VPN mode; for settings saved before it existed, what they did then: use a VPN if one was
-    /// set up.
+    /// Saved before VPN mode existed: a VPN if one was set up.
     pub fn uses_vpn(&self) -> bool {
         self.vpn_mode
             .unwrap_or(!self.profiles.is_empty() || !self.config_path.is_empty())
     }
 
-    /// Defaults if there's no file yet. One that can't be read is an error, never defaults: those
-    /// have no VPN profiles, so torrents would run from the real IP, and the next save would
-    /// overwrite the file.
+    /// An unreadable file is an error, never defaults: those have no VPN profiles, so torrents
+    /// would run from the real IP, and the next save would overwrite the file.
     pub fn load(path: &PathBuf) -> Result<Self, String> {
         let error = |e: String| format!("can't read the settings in {}: {e}", path.display());
         match std::fs::read_to_string(path) {
@@ -76,8 +69,7 @@ impl Settings {
         write_atomically(path, &text).map_err(|e| format!("couldn't save settings: {e}"))
     }
 
-    /// Load, change and save, one change at a time: without the lock, two overlapping changes
-    /// could each save their own copy and drop the other's (e.g. a just-imported profile).
+    /// One at a time: overlapping changes would each save their copy and drop the other's.
     pub fn update(path: &PathBuf, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
         static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -88,8 +80,7 @@ impl Settings {
     }
 }
 
-/// Write `text` to the file at `path`, readable only by the user: written beside it, then
-/// swapped in, so a crash or a full disk can't leave half a file.
+/// Mode 0600. A crash or full disk can't leave half a file.
 pub fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -109,9 +100,9 @@ pub fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
-    /// Saved port; used from the next start.
+    /// Used from the next start.
     proxy_port: u16,
-    /// Saved mode, used from the next start.
+    /// Used from the next start.
     vpn_mode: bool,
     profiles: Vec<Profile>,
     active_profile: Option<String>,
@@ -139,7 +130,7 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, String> 
     settings_view(&state)
 }
 
-/// Save the proxy port. It takes effect at the next start, since the port is held from startup.
+/// Takes effect at the next start: the port is held from startup.
 #[tauri::command]
 pub fn set_proxy_port(state: State<'_, AppState>, port: u16) -> Result<SettingsView, String> {
     if port < 1024 {
@@ -149,13 +140,13 @@ pub fn set_proxy_port(state: State<'_, AppState>, port: u16) -> Result<SettingsV
     settings_view(&state)
 }
 
-/// Save the VPN mode. It takes effect at the next start.
+/// Takes effect at the next start.
 #[tauri::command]
 pub fn set_vpn_mode(state: State<'_, AppState>, on: bool) -> Result<(), String> {
     Settings::update(&state.settings_path, |s| s.vpn_mode = Some(on)).map(|_| ())
 }
 
-/// Save the Torrents tab's settings and apply them. Some restart the torrent engine.
+/// Some restart the torrent engine.
 #[tauri::command]
 pub async fn set_torrent_settings(
     state: State<'_, AppState>,
@@ -171,7 +162,6 @@ pub async fn set_torrent_settings(
     })
 }
 
-/// The download folder new torrents go to.
 pub fn download_folder(state: &AppState) -> Result<PathBuf, String> {
     let saved = Settings::load(&state.settings_path)?
         .torrents
@@ -179,7 +169,7 @@ pub fn download_folder(state: &AppState) -> Result<PathBuf, String> {
     Ok(saved.unwrap_or_else(|| state.download_dir.clone()))
 }
 
-/// Let the user choose a download folder; `None` if they cancel. Nothing is saved yet.
+/// Nothing is saved yet.
 #[tauri::command]
 pub async fn pick_download_folder(
     window: tauri::WebviewWindow,
@@ -215,8 +205,7 @@ pub fn set_theme(state: State<'_, AppState>, theme: String) -> Result<(), String
 mod tests {
     use super::*;
 
-    /// B2, B3: a save replaces the file whole, readable only by the user, even over a file with
-    /// wider permissions or a leftover from a crash, and leaves nothing beside it.
+    /// Also over a file with wider permissions, or a leftover from a crash.
     #[test]
     fn write_atomically_replaces_the_file() {
         let dir = std::env::temp_dir().join("clutch-test-atomic");

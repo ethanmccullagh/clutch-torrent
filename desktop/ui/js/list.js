@@ -1,4 +1,3 @@
-// ---- Torrent list ----
 // `torrents` comes from the engine (list_torrents, refreshed every second). Each entry:
 // { id, name, size (bytes), progress (0..1), status, error, down, up (bytes/s), peers,
 //   seeds, leeches (swarm counts from the trackers, or null until one answers),

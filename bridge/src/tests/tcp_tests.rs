@@ -3,7 +3,6 @@ use crate::engine::message::WriteMessage;
 use bytes::Bytes;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 
-/// Echo a line through the TCP echo server at 45.79.112.203:4242.
 #[tokio::test]
 async fn echo() {
     let _tunnel = lock_tunnel().await;

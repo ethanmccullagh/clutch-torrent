@@ -1,10 +1,9 @@
-/* ---- Status bar ---- */
 .status-bar {
   display: flex;
   align-items: center;
   gap: 1.5rem;
   padding: 0.4rem 1rem;
-  background: var(--surface-container); /* a bottom app bar */
+  background: var(--surface-container);
   border-top: 1px solid var(--outline-variant);
   color: var(--on-surface-variant);
   font-size: 0.85rem;

@@ -5,26 +5,24 @@ use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-/// The Torrents tab's settings, saved in settings.json.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TorrentSettings {
-    /// For new torrents; `None`: the engine's default.
     pub download_folder: Option<PathBuf>,
     pub start_when_added: bool,
-    /// Speed limits of all torrents together, in KB/s (1024 bytes); `None`: unlimited.
+    /// All torrents together, in KB/s (1024 bytes).
     pub(super) download_limit: Option<u32>,
     pub(super) upload_limit: Option<u32>,
     /// Per torrent.
     pub(super) max_peers: usize,
     pub(super) use_dht: bool,
-    /// Stop seeding at uploaded ÷ size; `None`: never (see `uploads::RatioLimit`).
+    /// Stop seeding at uploaded ÷ size.
     pub(super) ratio_limit: Option<f64>,
-    /// Offered when adding a torrent, each a folder in the download folder (F15).
+    /// Each a folder in the download folder.
     pub categories: Vec<String>,
-    /// Chosen when the Add dialog opens; one of `categories`, `None`: no category.
+    /// Chosen when the Add dialog opens.
     pub default_category: Option<String>,
-    /// The Add dialog picks a category from the torrent's name and files (in the frontend).
+    /// Used by the frontend only.
     pub(super) smart_sorting: bool,
 }
 
@@ -53,7 +51,6 @@ impl Default for TorrentSettings {
 }
 
 impl TorrentSettings {
-    /// Why these can't be used, if so.
     pub fn check(&self) -> Result<(), String> {
         if self
             .download_folder

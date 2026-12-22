@@ -31,36 +31,30 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-/// How the session reaches the network.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Route {
     /// VPN mode off: like plain rqbit, from the real IP.
     Direct,
-    /// Through the bridge's SOCKS5 proxy on 127.0.0.1:`proxy_port`, which the app must hold for
-    /// as long as the session lives (see `native::refuse_connections`). `forwarded_port`: the
-    /// public port to announce; the session then listens on a free port on 127.0.0.1.
+    /// The app must hold `proxy_port` for as long as the session lives. With `forwarded_port`
+    /// (the public port to announce) the session listens on a free port on 127.0.0.1.
     Vpn {
         proxy_port: u16,
         forwarded_port: Option<u16>,
     },
 }
 
-/// The torrent session: not running until started, and replaced when its route changes.
 pub struct Engine {
-    /// No session: starting it failed, and the next `run` or change of settings tries again.
+    /// No session: starting failed; the next `run` or settings change retries.
     current: Mutex<Option<(Route, Option<Arc<Session>>)>>,
-    /// Unless the settings name another folder.
     download_dir: PathBuf,
-    /// Where the torrent list is kept between sessions (None: not kept).
     saved_dir: Option<PathBuf>,
-    /// Also for the next session. Only changed while `current` is locked.
+    /// Only changed while `current` is locked.
     settings: std::sync::Mutex<TorrentSettings>,
-    /// The port on 127.0.0.1 a VPN session listens on for forwarded peers, while it runs.
+    /// While a VPN session with port forwarding runs.
     listening: tokio::sync::watch::Sender<Option<u16>>,
 }
 
 impl Engine {
-    /// An engine with no session yet (see `run`).
     pub fn new(
         download_dir: PathBuf,
         saved_dir: Option<PathBuf>,
@@ -75,14 +69,13 @@ impl Engine {
         }
     }
 
-    /// Where the bridge may relay forwarded peers (`native::Bridge::start`'s `forward_to`).
+    /// For `native::Bridge::start`'s `forward_to`.
     pub fn listening(&self) -> tokio::sync::watch::Receiver<Option<u16>> {
         self.listening.subscribe()
     }
 
-    /// Use `new` settings, now and for later sessions. Speed limits change in the running
-    /// session; librqbit fixes the rest when a session starts, so those restart it, on the same
-    /// route. Never starts an engine that was stopped or not run yet, only one that failed to.
+    /// librqbit fixes all but the speed limits at session start, so those restart the session.
+    /// Never starts an engine that was stopped or not run yet, only one that failed to.
     pub async fn set_settings(&self, new: TorrentSettings) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         let old = std::mem::replace(&mut *self.settings.lock().unwrap(), new.clone());
@@ -105,7 +98,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Stop the session, if running: no torrent traffic until the next `run`.
     pub async fn stop(&self) {
         let mut current = self.current.lock().await;
         self.listening.send_replace(None);
@@ -124,14 +116,11 @@ impl Engine {
         self.settings.lock().unwrap().use_dht
     }
 
-    /// The session, if running.
     pub async fn session(&self) -> Option<Arc<Session>> {
         self.current.lock().await.as_ref()?.1.clone()
     }
 
-    /// Run the session on `route`: starts it, or restarts it if it runs on another route. The
-    /// old session is stopped first, so a direct one never runs alongside a VPN one. Torrents
-    /// resume where they were (stopping doesn't save them as paused).
+    /// Stops the old session first, so a direct one never runs alongside a VPN one.
     pub async fn run(&self, route: Route) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         if current
@@ -143,7 +132,6 @@ impl Engine {
         self.restart(&mut current, route).await
     }
 
-    /// Stop the session, if running, and start one on `route` (see `run`).
     async fn restart(
         &self,
         current: &mut Option<(Route, Option<Arc<Session>>)>,
@@ -177,12 +165,7 @@ impl Engine {
     }
 }
 
-/// These tests use the real VPN: they need the WireGuard config, network access, and nothing
-/// else using the key at the same time (not the app, not the bridge tests). They fetch Ubuntu's
-/// .torrent file directly (outside the VPN); only the torrent traffic itself is under test.
-///
-/// One bridge (one tunnel, one handshake), session and torrent are shared by every test, started
-/// once by `env()`, and each test holds `LOCK` so they run one at a time even with
-/// `--test-threads`.
+/// Real VPN: one bridge, session and torrent shared by every test (`env()`), one test at a time
+/// (`LOCK`). Ubuntu's .torrent file is fetched outside the VPN; only torrent traffic is tested.
 #[cfg(test)]
 mod tests;

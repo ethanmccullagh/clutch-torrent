@@ -85,7 +85,6 @@ impl Engine {
         }
     }
 
-    /// Push queued TCP writes into socket send buffers.
     pub(super) fn flush_writes(&mut self) -> bool {
         let mut moved = false;
         for (handle, conn) in self.connections.iter_mut() {

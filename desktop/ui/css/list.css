@@ -1,4 +1,3 @@
-/* ---- Torrent table ---- */
 main {
   flex: 1;
   min-height: 0; /* a flex item would otherwise grow to its content and push the page */

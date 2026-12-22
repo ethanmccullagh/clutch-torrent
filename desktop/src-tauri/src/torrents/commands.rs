@@ -4,8 +4,6 @@ use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Manager, State};
 
-/// The subfolders of a category's folder, sorted, for the Add dialog to suggest as
-/// subcategories (F15). None if it has no folder yet.
 #[tauri::command]
 pub fn subcategories(state: State<'_, AppState>, category: String) -> Result<Vec<String>, String> {
     let category = torrents::check_folder_name(&category).map_err(|e| e.to_string())?;
@@ -22,7 +20,6 @@ pub fn subcategories(state: State<'_, AppState>, category: String) -> Result<Vec
     Ok(names)
 }
 
-/// Add a magnet link or .torrent file (its bytes) from the add dialog.
 #[tauri::command]
 pub async fn add_torrent(
     app: tauri::AppHandle,
@@ -58,15 +55,13 @@ pub async fn add_torrent(
     }
 }
 
-/// What the category dialog shows of a torrent before it's added (F15).
 #[derive(Serialize)]
 pub struct TorrentPreview {
     name: String,
     files: Vec<FileView>,
 }
 
-/// The name and files of a magnet link or .torrent file, without adding it. A magnet link's
-/// metadata comes from peers: given up on after `PREVIEW_TIMEOUT`.
+/// A magnet link's metadata comes from peers: given up on after `PREVIEW_TIMEOUT`.
 #[tauri::command]
 pub async fn preview_torrent(
     app: tauri::AppHandle,
@@ -96,7 +91,6 @@ pub async fn preview_torrent(
     Ok(TorrentPreview { name, files })
 }
 
-/// A row in the torrent list.
 #[derive(Serialize)]
 pub struct TorrentView {
     id: usize,
@@ -110,12 +104,10 @@ pub struct TorrentView {
     down: u64,
     up: u64,
     peers: u32,
-    /// Seeders and leechers in the whole swarm, as the trackers report them (the highest count
-    /// of any tracker); `None` until a tracker has answered (or with no trackers, e.g. DHT only).
+    /// The swarm, as the trackers report it; `None` until one answers.
     seeds: Option<u32>,
     leeches: Option<u32>,
-    /// All time (see `uploads`), and divided by the torrent's size; `None` while the size is
-    /// unknown (magnet links before metadata).
+    /// All time (see `uploads`).
     uploaded: u64,
     ratio: Option<f64>,
 }
@@ -191,12 +183,11 @@ fn status_key(stats: &librqbit::TorrentStats) -> &'static str {
     }
 }
 
-/// The details sidebar's view of one torrent (F14).
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TorrentDetails {
     name: String,
-    /// E.g. "Movies / Dune"; `None` outside the categories (F15).
+    /// E.g. "Movies / Dune".
     category: Option<String>,
     status: &'static str,
     error: Option<String>,
@@ -251,8 +242,7 @@ struct FileView {
     done: u64,
 }
 
-/// "Movies / Dune" for a torrent in `<downloads>/Movies/Dune`, if Movies is a category (F15).
-/// `own`: a multi-file torrent's name, as added with only a category it's in a folder of its own
+/// `own`: a multi-file torrent's name. Added with only a category it's in a folder of its own
 /// (`Movies/<name>`), which isn't a subcategory.
 fn category_of(
     folder: &std::path::Path,
@@ -341,7 +331,6 @@ fn details(
     }
 }
 
-/// The details sidebar for torrent `id` (F14).
 #[tauri::command]
 pub async fn torrent_details(
     app: tauri::AppHandle,
@@ -370,7 +359,6 @@ pub async fn torrent_details(
     Ok(details(&torrent, id, uploaded, category))
 }
 
-/// Stop (pause) or start torrents from the toolbar.
 #[tauri::command]
 pub async fn set_paused(
     app: tauri::AppHandle,
@@ -392,7 +380,7 @@ pub async fn set_paused(
     Ok(())
 }
 
-/// Remove a torrent; its downloaded files are kept.
+/// Downloaded files are kept.
 #[tauri::command]
 pub async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), String> {
     session(&app)
@@ -408,7 +396,6 @@ mod tests {
     use crate::torrents::TorrentSettings;
     use native::{bind_socks, refuse_connections};
 
-    /// F15: the category shown for a torrent's folder.
     #[test]
     fn category_comes_from_the_folder() {
         let downloads = std::path::Path::new("/dl");
@@ -435,8 +422,7 @@ mod tests {
         assert_eq!(of("/elsewhere/Movies", None), None);
     }
 
-    /// F14: the details of a torrent with two files, in a session behind a refusing proxy (no
-    /// tunnel needed): everything known is filled in, and the files are listed.
+    /// Behind a refusing proxy: no tunnel needed.
     #[tokio::test(flavor = "multi_thread")]
     async fn torrent_details_are_filled() {
         let refuser = bind_socks(0).await.unwrap();

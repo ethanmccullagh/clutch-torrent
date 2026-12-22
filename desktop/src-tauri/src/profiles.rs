@@ -1,5 +1,5 @@
-//! WireGuard profiles: the config's public parts are saved in settings.json, the private key in
-//! the OS keyring (or, if the user chose it because no keyring was running, in `keys.json`).
+//! A config's public parts are saved in settings.json, its private key in the OS keyring (or, if
+//! the user chose it because no keyring was running, in `keys.json`).
 
 use crate::settings::{settings_view, Settings, SettingsView};
 use crate::vpn::disconnect;
@@ -21,15 +21,14 @@ pub enum KeyStore {
     File,
 }
 
-/// What the bridge needs from a config (see `bridge/src/config.rs` and `wireguard.rs`), except the private key.
+/// What the bridge needs from a config, except the private key.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     /// Random; names the key's keyring entry, so names can repeat.
     pub id: String,
     pub name: String,
-    /// `[Interface]` Address and DNS as written (may list IPv6 entries; the bridge uses the
-    /// first IPv4 one).
+    /// As written: may list IPv6 entries; the bridge uses the first IPv4 one.
     pub address: String,
     pub dns: String,
     /// `[Peer]`: the server.
@@ -38,7 +37,6 @@ pub struct Profile {
     pub key_store: KeyStore,
 }
 
-/// Why a key couldn't be saved.
 pub enum KeyError {
     /// No keyring is running or it can't be reached; the user may choose the file instead.
     KeyringUnavailable(String),
@@ -46,8 +44,7 @@ pub enum KeyError {
 }
 
 impl Profile {
-    /// Parse a WireGuard config into a profile (not yet stored) and its private key. Checks what
-    /// the bridge would otherwise panic on.
+    /// Checks what the bridge would otherwise panic on. Nothing is stored yet.
     pub fn parse(name: String, text: &str) -> Result<(Profile, String), String> {
         let conf = Ini::load_from_str(text).map_err(|e| format!("not a WireGuard config: {e}"))?;
         let get = |section: &str, key: &str| {
@@ -93,7 +90,6 @@ impl Profile {
         Ok((profile, private_key))
     }
 
-    /// The config for `Bridge::start`.
     pub fn to_ini(&self, private_key: &str) -> Ini {
         let mut conf = Ini::new();
         conf.with_section(Some("Interface"))
@@ -199,8 +195,7 @@ fn write_keys(path: &Path, keys: &HashMap<String, String>) -> Result<(), String>
     crate::settings::write_atomically(path, &text).map_err(err)
 }
 
-/// Why `import_profile` failed. `keyringUnavailable`: the frontend offers to save the key in a
-/// file instead (`use_file`).
+/// `keyringUnavailable`: the frontend offers to save the key in a file instead (`use_file`).
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ImportError {
@@ -212,8 +207,7 @@ fn failed(message: String) -> ImportError {
     ImportError::Failed { message }
 }
 
-/// Save a WireGuard config (its text) as a profile: the private key in the keyring, or in
-/// `keys.json` with `use_file`. The same config twice is refused.
+/// The same config twice is refused.
 #[tauri::command]
 pub async fn import_profile(
     state: State<'_, AppState>,
@@ -251,8 +245,7 @@ pub async fn import_profile(
         KeyError::Other(message) => failed(message),
     })?;
 
-    // With none chosen (the first, or the chosen one was deleted), this one is: keep_connected
-    // connects with it.
+    // With none chosen, this one is, and keep_connected connects with it.
     let added = profile.clone();
     let update = Settings::update(&state.settings_path, |s| {
         if s.active_profile.is_none() {
@@ -270,8 +263,7 @@ pub async fn import_profile(
     settings_view(&state).map_err(failed)
 }
 
-/// Delete a profile and its private key. The one in use too: the VPN disconnects (torrents
-/// first), and stays so until another profile is chosen.
+/// The one in use too: the VPN stays disconnected until another profile is chosen.
 #[tauri::command]
 pub async fn delete_profile(
     app: tauri::AppHandle,
@@ -300,8 +292,7 @@ pub async fn delete_profile(
     settings_view(&state)
 }
 
-/// Import the config file saved before profiles existed. Kept on failure (and the engine then
-/// waits for a connect rather than running directly); the next successful connect drops it.
+/// Kept on failure (the engine then waits for a connect, never runs directly).
 pub fn import_old_config(
     settings: &mut Settings,
     settings_path: &PathBuf,

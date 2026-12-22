@@ -2,7 +2,6 @@ use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-/// Connect to the proxy and complete the no-auth handshake.
 pub(super) async fn handshake() -> TcpStream {
     let mut stream = TcpStream::connect("127.0.0.1:1080")
         .await
@@ -33,7 +32,6 @@ fn domain_connect(domain: &str, port: u16) -> Vec<u8> {
     req
 }
 
-/// Write `payload` through the proxied stream and check the echo server sends it back.
 async fn assert_echo(stream: &mut TcpStream, payload: &[u8]) {
     let (mut reader, mut writer) = stream.split();
     let mut echoed = vec![0u8; payload.len()];
@@ -47,8 +45,7 @@ async fn assert_echo(stream: &mut TcpStream, payload: &[u8]) {
     assert!(echoed == payload, "SOCKS5 echo mismatch");
 }
 
-/// 256 KB round trip through the echo server: several times the engine's 64 KB socket
-/// buffers, so it exercises queued writes and read backpressure.
+/// Several times the engine's 64 KB TCP send buffer, so writes queue.
 #[tokio::test]
 async fn echo_256kb() {
     let _tunnel = lock_tunnel().await;
@@ -143,8 +140,7 @@ async fn unresolvable_domain() {
     assert_eq!(code, 4, "expected 'Host unreachable'");
 }
 
-/// Open a UDP association; return the control stream (closing it ends the association) and a UDP
-/// socket connected to the relay.
+/// Closing the returned control stream ends the association.
 pub(super) async fn udp_associate() -> (TcpStream, tokio::net::UdpSocket) {
     // Declare our port, so datagrams that arrive before we send anything still reach us.
     let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -168,7 +164,6 @@ pub(super) async fn udp_associate() -> (TcpStream, tokio::net::UdpSocket) {
     (stream, socket)
 }
 
-/// A DNS query for example.com A with transaction id `id`.
 fn dns_query(id: u16) -> Vec<u8> {
     let mut query = id.to_be_bytes().to_vec();
     query.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
@@ -177,7 +172,7 @@ fn dns_query(id: u16) -> Vec<u8> {
     query
 }
 
-/// Receive one relayed datagram; return its SOCKS5 header (10 bytes, IPv4) and payload.
+/// The header is 10 bytes: the destination is IPv4.
 pub(super) async fn recv_relayed(socket: &tokio::net::UdpSocket) -> ([u8; 10], Vec<u8>) {
     let mut buf = [0u8; 2048];
     let n = tokio::time::timeout(Duration::from_secs(5), socket.recv(&mut buf))
@@ -225,7 +220,6 @@ async fn udp_associate_burst() {
     }
 }
 
-/// A datagram addressed by hostname is resolved through the tunnel.
 #[tokio::test]
 async fn udp_associate_domain_target() {
     let _tunnel = lock_tunnel().await;
@@ -246,7 +240,6 @@ async fn udp_associate_domain_target() {
     assert_eq!(reply[..2], [0xCA, 0xFE], "reply id mismatch");
 }
 
-/// Closing the control connection ends the association and closes the relay socket.
 #[tokio::test]
 async fn udp_association_ends_with_control_connection() {
     let _tunnel = lock_tunnel().await;

@@ -3,7 +3,6 @@ use crate::engine::message::WriteMessage;
 use bytes::Bytes;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 
-/// Resolve example.com with a DNS query to 8.8.8.8:53.
 #[tokio::test]
 async fn dns_query() {
     let _tunnel = lock_tunnel().await;

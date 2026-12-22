@@ -1,9 +1,6 @@
 #!/bin/sh
-# Open the app's page in a browser with placeholder data instead of the backend, to look at
-# layout and colours without running Clutch (no VPN, no torrents). A local server
-# (desktop/mock/serve.py, needs python3) serves desktop/ui as it is on disk, with
-# desktop/mock/mock.js added; the page reloads itself when a file changes (a stylesheet change
-# applies in place). The app's files are not changed. Stop with Ctrl+C.
+# The app's page in a browser with placeholder data instead of the backend (no VPN, no torrents),
+# to look at layout and colours. Reloads itself when a file changes. Needs python3.
 #
 # Usage: scripts/ui-mock.sh [query]   e.g. scripts/ui-mock.sh 'theme=light&select'
 #   theme=light (default dark), select (details panel open), empty (no torrents),

@@ -3,8 +3,7 @@ use crate::engine::message::WriteMessage;
 use bytes::Bytes;
 use smoltcp::wire::{IpAddress, IpEndpoint};
 
-/// Send a NAT-PMP request from a UDP socket on `local_port` to the VPN gateway.
-/// Returns the reply after checking the header every reply shares.
+/// Checks the header every reply shares.
 async fn request(local_port: u16, opcode: u8) -> Bytes {
     let _tunnel = lock_tunnel().await;
     let control = start_test_environment().await;

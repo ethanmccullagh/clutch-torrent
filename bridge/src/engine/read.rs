@@ -21,7 +21,6 @@ impl Engine {
         }
     }
 
-    /// Forward received data to readers, send EOFs, and close sockets whose reader is gone.
     pub(super) fn drain_reads(&mut self) -> bool {
         let mut moved = false;
         let mut dead = Vec::new();

@@ -1,4 +1,4 @@
-/* ---- Details panel (F14): below the list, which shortens to make room ---- */
+/* The list shortens to make room for the panel. */
 #torrents-view {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,3 @@
-//! Messages to the engine, and what its sockets send back.
-
 use bytes::Bytes;
 use smoltcp::iface::SocketHandle;
 use smoltcp::wire::IpEndpoint;
@@ -61,7 +59,7 @@ pub enum ProxyMessage {
     Connect {
         msg: ConnectMessage,
     },
-    /// Look up a hostname's IPv4 address through the tunnel. `None` if it doesn't resolve.
+    /// Through the tunnel. `None` if it doesn't resolve.
     Resolve {
         name: String,
         resp: oneshot::Sender<Option<std::net::Ipv4Addr>>,

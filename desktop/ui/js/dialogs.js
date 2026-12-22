@@ -1,4 +1,4 @@
-// ---- Snackbar: messages that outlive a dialog, e.g. an add that failed later ----
+// Messages that outlive a dialog, e.g. an add that failed later.
 let snackbarTimer;
 function notify(message) {
   $("snackbar").textContent = message;
@@ -8,7 +8,6 @@ function notify(message) {
 }
 $("snackbar").addEventListener("click", () => ($("snackbar").hidden = true));
 
-// ---- Dialogs ----
 for (const button of document.querySelectorAll("[data-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
