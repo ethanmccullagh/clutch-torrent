@@ -1,8 +1,8 @@
 # Development
 
-How Clutch is built, run and tested. For what it is and how to use it, see [README.md](README.md);
-for where the code lives, [STRUCTURE.md](STRUCTURE.md); for how a packet travels through the
-tunnel, [PACKET_FLOW.md](PACKET_FLOW.md).
+How Clutch is built, run and tested. For what it is and how to use it, see [README.md](../README.md);
+for where the code lives, the `CLAUDE.md` in each folder (start with the root one); for how a
+packet travels through the tunnel, [PACKET_FLOW.md](PACKET_FLOW.md).
 
 Clutch has two parts: the **bridge**, a userspace WireGuard client that exposes the tunnel as a
 local SOCKS5 proxy, and the **app**, a Tauri torrent client that sends all its traffic through

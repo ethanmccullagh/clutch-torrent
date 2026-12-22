@@ -1,6 +1,3 @@
-//! A config's public parts are saved in settings.json, its private key in the OS keyring (or, if
-//! the user chose it because no keyring was running, in `keys.json`).
-
 use crate::settings::{settings_view, Settings, SettingsView};
 use crate::vpn::disconnect;
 use crate::{blocking, AppState};

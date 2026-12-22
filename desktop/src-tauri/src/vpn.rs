@@ -305,7 +305,6 @@ pub async fn choose_vpn_profile(
     Ok(status(&app, &state, &slot).await)
 }
 
-/// Torrents first, so trackers can still be told.
 pub async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
     let Some(running) = slot.running.take() else {
         return;
@@ -317,8 +316,6 @@ pub async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
     }
 }
 
-/// Reconnects when a part of the bridge stops by itself. A tunnel that only lost its server
-/// isn't that: nothing gets through until it recovers, so torrents may wait for it.
 pub async fn keep_connected(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
     if state.socks.is_err() || state.settings_error.is_some() {

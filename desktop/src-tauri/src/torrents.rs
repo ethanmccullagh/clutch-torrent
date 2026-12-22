@@ -1,19 +1,3 @@
-//! The torrent engine: librqbit. In VPN mode, its traffic goes through the bridge's SOCKS5 proxy,
-//! and it only runs while the VPN is connected; with VPN mode off, it runs like plain rqbit, from
-//! the real IP (`Route`).
-//!
-//! Through the VPN, peer connections and HTTP(S) trackers go through the proxy over TCP; UDP
-//! trackers and the DHT go through it with SOCKS5 UDP ASSOCIATE. That needs the librqbit fork in
-//! `vendor/rqbit` (PR #747): librqbit from crates.io would send UDP trackers and the DHT from the
-//! real IP. The `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy.
-//!
-//! Incoming peers through the VPN: with port forwarding, the session listens on a free port on
-//! 127.0.0.1 (TCP only) and announces Proton's public port; the bridge relays incoming
-//! connections to the listening port while `Engine::listening` holds it, and nowhere otherwise.
-//! librqbit fixes the announced port when the session starts, so a new port restarts the
-//! session (`Engine::run`). Off through the VPN, since they'd use the real IP or
-//! only reach the local network: local service discovery, uTP and UPnP.
-
 mod add;
 pub mod commands;
 mod session;
@@ -74,8 +58,6 @@ impl Engine {
         self.listening.subscribe()
     }
 
-    /// librqbit fixes all but the speed limits at session start, so those restart the session.
-    /// Never starts an engine that was stopped or not run yet, only one that failed to.
     pub async fn set_settings(&self, new: TorrentSettings) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         let old = std::mem::replace(&mut *self.settings.lock().unwrap(), new.clone());
@@ -120,7 +102,6 @@ impl Engine {
         self.current.lock().await.as_ref()?.1.clone()
     }
 
-    /// Stops the old session first, so a direct one never runs alongside a VPN one.
     pub async fn run(&self, route: Route) -> anyhow::Result<()> {
         let mut current = self.current.lock().await;
         if current
@@ -165,7 +146,5 @@ impl Engine {
     }
 }
 
-/// Real VPN: one bridge, session and torrent shared by every test (`env()`), one test at a time
-/// (`LOCK`). Ubuntu's .torrent file is fetched outside the VPN; only torrent traffic is tested.
 #[cfg(test)]
 mod tests;

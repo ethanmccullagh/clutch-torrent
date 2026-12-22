@@ -1,8 +1,4 @@
-// `torrents` comes from the engine (list_torrents, refreshed every second). Each entry:
-// { id, name, size (bytes), progress (0..1), status, error, down, up (bytes/s), peers,
-//   seeds, leeches (swarm counts from the trackers, or null until one answers),
-//   uploaded (bytes, all time), ratio (uploaded / size, or null while the size is unknown) }
-// `pending` holds torrents still being added (magnet links wait for metadata from peers).
+// `pending`: torrents still being added (magnet links wait for metadata from peers).
 let torrents = [];
 const pending = [];
 // Why the list can't be shown (e.g. the engine waits for the VPN), or null.

@@ -1,11 +1,3 @@
-//! The bridge as a library, used by the CLI (`main.rs`) and the Tauri app (`desktop/src-tauri/`).
-//! `Bridge::start` runs the tunnel, engine, SOCKS5 server and optional port forwarding;
-//! dropping the `Bridge` stops them all.
-//!
-//! The caller binds the SOCKS5 listener (`bind_socks`) and keeps it. While the bridge is stopped,
-//! `refuse_connections` holds the port, so no other program can take it and receive traffic
-//! meant for the VPN (the kill switch relies on that).
-
 pub mod config;
 mod engine;
 pub mod port_forward;

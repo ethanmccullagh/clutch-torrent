@@ -1,10 +1,3 @@
-// Stands in for the Tauri backend so desktop/ui can be opened in a plain browser with
-// placeholder data (scripts/ui-mock.sh), and reloads it when a file changes. Loaded before
-// the app's scripts. Not part of the app: it lives outside desktop/ui, which Tauri bundles.
-//
-// Query parameters: ?theme=light (default dark), &select (opens the details panel on the first
-// torrent), &settings (the settings page; &tab=vpn, torrents or categories for a tab), &add (the Add dialog), &empty (no torrents), &off
-// (VPN disconnected: the engine error message).
 // In a block: classic scripts share one global scope, and js/list.js declares `torrents` too.
 {
 const params = new URLSearchParams(location.search);

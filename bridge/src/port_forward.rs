@@ -1,11 +1,3 @@
-//! Incoming connections: asks the VPN server for a port with NAT-PMP (what `natpmpc` does),
-//! keeps the mapping alive, and forwards incoming TCP connections to the port on 127.0.0.1 the
-//! caller says its torrent client listens on, if any. Incoming UDP is delivered through the SOCKS5 UDP association
-//! bound to `TUNNEL_PORT` (see `socks5.rs`).
-//!
-//! The server picks the public port (Proton: one per key, kept across reconnects) and sends
-//! incoming traffic to the internal port we asked for, `TUNNEL_PORT`, inside the tunnel.
-
 use crate::engine::message::{ConnectMessage, ProxyMessage, SocketReadChannel, WriteMessage};
 use crate::socks5::relay;
 use anyhow::{bail, Context, Result};

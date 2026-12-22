@@ -43,9 +43,6 @@ pub async fn preview(
     Ok((name, files))
 }
 
-/// With a subcategory a multi-file torrent's files go straight into it; otherwise they get a
-/// folder named after the torrent, so nothing spills loose. Fails if the session stops meanwhile:
-/// adding to a gone session would overwrite the list the next session saves.
 pub async fn add_to(
     session: &Arc<Session>,
     mut add: AddTorrent<'_>,
@@ -107,7 +104,6 @@ pub async fn add_to(
     }
 }
 
-/// Names become folders: nothing that could leave the download folder or that Windows refuses.
 pub fn check_folder_name(name: &str) -> anyhow::Result<&str> {
     let name = name.trim();
     if name.is_empty() {

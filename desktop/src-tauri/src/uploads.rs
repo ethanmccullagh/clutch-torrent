@@ -1,6 +1,3 @@
-//! librqbit counts uploads only while a torrent is live, from 0 after a pause or any restart, so
-//! Clutch keeps all-time totals by info hash in `uploads.json`. The ratio limit works from them.
-
 use librqbit::{ManagedTorrent, Session, TorrentStatsState};
 use std::collections::HashMap;
 use std::path::PathBuf;

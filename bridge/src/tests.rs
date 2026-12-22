@@ -1,11 +1,3 @@
-//! Tests that run against a real WireGuard tunnel. They need the config (`$WG_CONFIG_PATH`,
-//! default `cachy3-CA-1208.conf` in the repo root) and network access.
-//!
-//! - `tunnel_tests`: raw packets through boringtun, no engine
-//! - `icmp_tests`, `tcp_tests`, `udp_tests`, `nat_pmp_tests`: engine sockets driven by `ProxyMessage`s
-//! - `socks5_tests`: the SOCKS5 server on 127.0.0.1:1080
-//! - `port_forward_tests`: real inbound TCP and UDP from this machine's own network to the VPN's public address
-
 mod icmp_tests;
 mod nat_pmp_tests;
 mod port_forward_tests;
@@ -27,8 +19,6 @@ use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex, MutexGuard, OnceCell};
 
-// Tests share one tunnel and engine (the server keeps one session per key, so a second
-// handshake would break the first). The lock keeps tests sequential: they reuse ports such as 5000.
 static TUNNEL_LOCK: Mutex<()> = Mutex::const_new(());
 
 /// Hold the returned guard for the whole test.

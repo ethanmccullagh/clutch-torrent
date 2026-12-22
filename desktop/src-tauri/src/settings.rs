@@ -53,8 +53,6 @@ impl Settings {
             .unwrap_or(!self.profiles.is_empty() || !self.config_path.is_empty())
     }
 
-    /// An unreadable file is an error, never defaults: those have no VPN profiles, so torrents
-    /// would run from the real IP, and the next save would overwrite the file.
     pub fn load(path: &PathBuf) -> Result<Self, String> {
         let error = |e: String| format!("can't read the settings in {}: {e}", path.display());
         match std::fs::read_to_string(path) {
@@ -69,7 +67,6 @@ impl Settings {
         write_atomically(path, &text).map_err(|e| format!("couldn't save settings: {e}"))
     }
 
-    /// One at a time: overlapping changes would each save their copy and drop the other's.
     pub fn update(path: &PathBuf, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
         static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -80,7 +77,6 @@ impl Settings {
     }
 }
 
-/// Mode 0600. A crash or full disk can't leave half a file.
 pub fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

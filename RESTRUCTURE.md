@@ -86,6 +86,10 @@ and comments. Phases 3–4 move code.
 
 ### Phase 1: notes for the folders that already exist
 
+Done. Notes are `CLAUDE.md` (they load automatically). The app's note is
+`desktop/src-tauri/CLAUDE.md`, covering its config too; the VPN rules live there, as `vpn.rs` is
+one file. Module docs and comments whose rule moved into a note were deleted.
+
 1. Write `bridge/CLAUDE.md`, `bridge/src/engine/CLAUDE.md`, `bridge/src/tests/CLAUDE.md`,
    `desktop/src-tauri/src/CLAUDE.md`, `desktop/ui/CLAUDE.md`, `desktop/mock/CLAUDE.md` and
    `scripts/CLAUDE.md`.
@@ -196,7 +200,4 @@ must be in that file or an earlier one (functions are hoisted only within their 
 
 ## Open questions
 
-- Should a folder note be `CLAUDE.md`, or `README.md` with the root `CLAUDE.md` telling agents to
-  read it? `CLAUDE.md` loads automatically in Claude Code. `README.md` also reads well on GitHub
-  and for other agents.
 - Should doc comments (`///`) on the bridge's public API stay for `cargo doc`, or go too?

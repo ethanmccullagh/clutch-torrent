@@ -1,11 +1,3 @@
-//! The engine: a tokio task that owns the smoltcp stack and bridges it to the tunnel and to clients.
-//!
-//! It sleeps until one of these happens, then moves data until nothing more can move:
-//!   1. a packet arrives from the tunnel (`device_receiver`)
-//!   2. a control message arrives (`control_receiver`)
-//!   3. a reader made room in, or dropped, its read channel (`wake`)
-//!   4. smoltcp's next timer fires (`poll_delay`: retransmits, keepalives, ...)
-
 mod connect;
 mod connection;
 mod device;
