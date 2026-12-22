@@ -94,7 +94,7 @@ window.__TAURI__ = {
   },
 };
 
-// Auto-reload (served by desktop/mock/serve.py): poll each file's X-Mtime once a second. A new
+// Auto-reload (served by tools/ui-mock/serve.py): poll each file's X-Mtime once a second. A new
 // stylesheet is swapped in place, keeping the page's state; any other change reloads the page.
 const seen = {};
 async function poll() {

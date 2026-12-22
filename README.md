@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="desktop/ui/icons/clutch-logo.svg" alt="Clutch logo" width="128" height="128">
+  <img src="ui/icons/clutch-logo.svg" alt="Clutch logo" width="128" height="128">
 </p>
 
 <h1 align="center">Clutch</h1>

@@ -1,6 +1,6 @@
-"""Serve desktop/ui with the mock backend, for scripts/ui-mock.sh.
+"""Serve ui/ with the mock backend, for scripts/ui-mock.sh.
 
-Files come straight from desktop/ui, so edits show without copying; index.html gets
+Files come straight from ui/, so edits show without copying; index.html gets
 mock.js added before js/theme.js as it is served. Every response carries X-Mtime (the file's
 modification time in ns), which mock.js polls to reload the page when a file changes.
 Standard library only. Listens on 127.0.0.1.

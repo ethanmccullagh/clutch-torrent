@@ -1,9 +1,32 @@
+[package]
+name = "clutch"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+serde = { workspace = true, features = ["derive"] }
+native = { path = "bridge" }
+keyring.workspace = true
+rust-ini.workspace = true
+rand.workspace = true
+librqbit.workspace = true
+anyhow.workspace = true
+tokio = { workspace = true, features = ["net"] }
+serde_json.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+
 [workspace]
-members = ["bridge", "desktop/src-tauri"]
+members = ["bridge"]
 # The librqbit submodule is its own workspace (see [patch.crates-io] below).
 exclude = ["vendor/rqbit"]
-# Plain `cargo build`/`cargo test` build only the bridge; the app needs `-p clutch`.
-default-members = ["bridge"]
 resolver = "2"
 
 # Every dependency's version, for both crates. Crates opt in with `name.workspace = true`

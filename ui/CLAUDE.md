@@ -1,6 +1,6 @@
 # Clutch frontend
 
-The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this folder as is; `../mock/` shows it in a browser.
+The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this folder as is; `../tools/ui-mock/` shows it in a browser.
 
 ## Files
 
@@ -24,8 +24,8 @@ The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this
 - Scripts are classic `<script defer>` files sharing one global scope, run in the order of `index.html`. Functions are hoisted only within their own file: anything a file runs while loading must be defined in it or an earlier file. Top-level names must be unique across files.
 - Stylesheets cascade in load order: a rule that overrides another must be in the same or a later file.
 - Colours only from the CSS variables in `css/theme.css`, never literal colours: there are light and dark themes. Material 3 roles and state layers, as `css/theme.css` describes.
-- The CSP (`tauri.conf.json`) forbids inline `<script>` and `style=` attributes; set CSS custom properties through the CSSOM (`style.setProperty`).
-- Torrent entries from `list_torrents` are `TorrentView` in `../src-tauri/src/torrents/commands.rs`, camelCase. `status` is a key of `STATUS_LABELS` in `js/list.js`.
+- The CSP (`../tauri.conf.json`) forbids inline `<script>` and `style=` attributes; set CSS custom properties through the CSSOM (`style.setProperty`).
+- Torrent entries from `list_torrents` are `TorrentView` in `../src/torrents/commands.rs`, camelCase. `status` is a key of `STATUS_LABELS` in `js/list.js`.
 - Polls use `every` (the next run starts when the previous one ends), never `setInterval`, so calls held up by a connect or engine restart don't pile up.
 - The list is rebuilt every second: keep focus and scroll positions across rebuilds.
 - Drop-downs use `dropdown()`, not `<select>`: the native macOS menu doesn't match the app.

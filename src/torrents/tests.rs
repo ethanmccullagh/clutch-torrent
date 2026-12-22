@@ -34,7 +34,7 @@ async fn env() -> (MutexGuard<'static, ()>, &'static Env) {
 /// Ubuntu's server ISO torrent: HTTPS tracker only.
 async fn start() -> Env {
     let config =
-        std::env::var("WG_CONFIG_PATH").unwrap_or_else(|_| "../../cachy3-CA-1208.conf".to_string());
+        std::env::var("WG_CONFIG_PATH").unwrap_or_else(|_| "cachy3-CA-1208.conf".to_string());
     let socks = native::bind_socks(0).await.unwrap();
     let proxy_port = socks.local_addr().unwrap().port();
     let conf = ini::Ini::load_from_file(&config).unwrap();

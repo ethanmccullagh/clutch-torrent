@@ -9,7 +9,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 port="${MOCK_PORT:-8137}"
-python3 desktop/mock/serve.py "$PWD/desktop/ui" "$PWD/desktop/mock/mock.js" "$port" &
+python3 tools/ui-mock/serve.py "$PWD/ui" "$PWD/tools/ui-mock/mock.js" "$port" &
 server=$!
 trap 'kill "$server" 2>/dev/null' EXIT INT TERM
 

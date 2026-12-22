@@ -1,10 +1,10 @@
 # UI mock
 
-Shows `../ui/` in a plain browser with placeholder data instead of the Tauri backend, to check layout and colours without running Clutch. Not part of the app (Tauri bundles only `../ui/`). Run it with `scripts/ui-mock.sh [query]`.
+Shows `../../ui/` in a plain browser with placeholder data instead of the Tauri backend, to check layout and colours without running Clutch. Not part of the app (Tauri bundles only `ui/`). Run it with `scripts/ui-mock.sh [query]`.
 
 ## Files
 
-- `serve.py`: serves `../ui/` from disk, adding `mock.js` before `js/theme.js` in `index.html`; every response carries `X-Mtime`
+- `serve.py`: serves `../../ui/` from disk, adding `mock.js` before `js/theme.js` in `index.html`; every response carries `X-Mtime`
 - `mock.js`: a fake `window.__TAURI__.core.invoke` with placeholder torrents, settings and status, and the auto-reload
 
 ## Rules

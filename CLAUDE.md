@@ -6,9 +6,12 @@ Clutch is a desktop torrent client (Tauri) that sends all its traffic through a 
 
 One Cargo workspace: the root `Cargo.toml` lists the members and holds every dependency's version (`[workspace.dependencies]`); crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target/`.
 
-- `bridge/`: crate `native`, WireGuard as a local SOCKS5 proxy (library and CLI)
-- `desktop/src-tauri/`: the app Clutch (crate `clutch`), uses the bridge as a library
-- `desktop/ui/`: the app's frontend; `desktop/mock/`: the frontend in a browser with placeholder data
+The root is the app Clutch (crate `clutch`, a workspace member too):
+- `Cargo.toml`: the app's package, the workspace and the librqbit patch
+- `build.rs`, `tauri.conf.json` (window `"create": false`, CSP, bundling), `capabilities/` (the frontend's permissions), `icons/` (generated from `ui/icons/clutch-logo.svg`, see docs/DEVELOPMENT.md)
+- `src/`: the app backend; `ui/`: its frontend
+- `bridge/`: crate `native`, WireGuard as a local SOCKS5 proxy (library and CLI), used by the app
+- `tools/ui-mock/`: the frontend in a browser with placeholder data
 - `scripts/`: dev scripts; `vendor/rqbit/`: the librqbit fork (submodule)
 - `docs/`: ROADMAP.md (the issue tracker), DEVELOPMENT.md, PACKET_FLOW.md
 
@@ -25,7 +28,7 @@ docs/ROADMAP.md is the only issue tracker, and holds open work only: bugs, impro
 
 ## Build
 
-- Root `cargo build`/`cargo test` build only the bridge. The app: `cargo build -p clutch`, `cargo tauri dev`, `cargo test -p clutch`.
+- `cargo build`, `cargo run`, `cargo test` and `cargo tauri dev` act on the app. The bridge: `-p native` (its CLI: `cargo run -p native -- <conf>`); both: `--workspace`.
 - The Linux app ID is the crate name `clutch`; Wayland finds the taskbar icon through `clutch.desktop` (dev builds: `scripts/install-desktop-entry.sh`). Don't rename the crate.
 - librqbit builds from the `vendor/rqbit` submodule (your fork of ikatson/rqbit, branch `socks5-udp-trackers`) via `[patch.crates-io]` in the root `Cargo.toml`; all its crates are patched together, and it is `exclude`d from the workspace (it is its own). After a commit in it, the submodule pointer here needs committing too (remind me). Follow `vendor/rqbit/CLAUDE.md` when working in it, and its `AI_POLICY.md` (AI use must be disclosed).
 

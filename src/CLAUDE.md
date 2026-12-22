@@ -1,17 +1,15 @@
 # Clutch app backend (crate `clutch`)
 
-Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Frontend: `../ui/`.
+Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Frontend: `../ui/`; config and icons: the root note.
 
 ## Files
 
-- `tauri.conf.json`: window (`"create": false`), CSP, bundling; `capabilities/`: the frontend's permissions
-- `icons/`: generated from `../ui/icons/clutch-logo.svg` (see docs/DEVELOPMENT.md)
-- `src/main.rs`: `AppState`, startup, `blocking`, the list of Tauri commands
-- `src/settings.rs`: `Settings` (settings.json), `write_atomically`, settings commands
-- `src/vpn.rs`: `BridgeSlot`, connect/disconnect, `keep_connected`, `Status` for the status bar
-- `src/profiles.rs`: WireGuard profiles and their keys, import/delete commands
-- `src/uploads.rs`: all-time upload totals (`uploads.json`), the ratio limit (`ratio-limit.json`)
-- `src/torrents.rs` + `src/torrents/`: the librqbit engine (rules: `src/torrents/CLAUDE.md`)
+- `main.rs`: `AppState`, startup, `blocking`, the list of Tauri commands
+- `settings.rs`: `Settings` (settings.json), `write_atomically`, settings commands
+- `vpn.rs`: `BridgeSlot`, connect/disconnect, `keep_connected`, `Status` for the status bar
+- `profiles.rs`: WireGuard profiles and their keys, import/delete commands
+- `uploads.rs`: all-time upload totals (`uploads.json`), the ratio limit (`ratio-limit.json`)
+- `torrents.rs` + `torrents/`: the librqbit engine (rules: `torrents/CLAUDE.md`)
 
 ## Rules
 
@@ -27,4 +25,4 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 
 ## Tests
 
-`cargo test -p clutch`. The `torrents::tests` use the real VPN; the rest run without network or behind a refusing proxy.
+`cargo test`. The `torrents::tests` use the real VPN; the rest run without network or behind a refusing proxy.
