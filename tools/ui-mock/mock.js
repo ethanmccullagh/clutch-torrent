@@ -3,6 +3,8 @@
 const params = new URLSearchParams(location.search);
 window.__CLUTCH_THEME__ = params.get("theme") === "light" ? "light" : "dark";
 
+// Before js/details.js reads it.
+if (params.has("collapsed")) localStorage.setItem("detailsCollapsed", "true");
 const GB = 2 ** 30;
 const MB = 2 ** 20;
 const torrents = params.has("empty")

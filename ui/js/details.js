@@ -161,6 +161,7 @@ function detailsList(items, none) {
 
 function renderDetails(d) {
   $("details-name").textContent = d.name;
+  $("details-name").title = d.name;
   $("details-message").hidden = true;
   $("details-body").hidden = false;
 
@@ -228,8 +229,9 @@ function renderDetails(d) {
     info: [[`${formatBytes(f.size)} · ${percentOf(f.done, f.size)}`]],
   }));
 
-  // Every tab is refilled every second; keep the scroll position.
-  const scroll = $("details").scrollTop;
+  // Every tab is refilled every second; keep each one's scroll position.
+  const panels = [...$("details-body").querySelectorAll('[role="tabpanel"]')];
+  const scrolls = panels.map((panel) => panel.scrollTop);
   $("details-general").replaceChildren(detailsRows(general));
   $("details-transfer").replaceChildren(detailsRows(transfer));
   $("details-peers").replaceChildren(detailsRows(peers));
@@ -237,12 +239,13 @@ function renderDetails(d) {
   $("details-files").replaceChildren(...detailsList(files, "Not known until the metadata arrives."));
   $("details-tab-trackers").textContent = `Trackers (${d.trackers.length})`;
   $("details-tab-files").textContent = `Files (${d.files.length})`;
-  $("details").scrollTop = scroll;
+  panels.forEach((panel, i) => (panel.scrollTop = scrolls[i]));
 }
 
 // Instead of the tabs: why there's nothing to show.
 function showDetailsMessage(title, message) {
   $("details-name").textContent = title;
+  $("details-name").title = title;
   $("details-message").textContent = message;
   $("details-message").hidden = false;
   $("details-body").hidden = true;
@@ -250,7 +253,14 @@ function showDetailsMessage(title, message) {
 
 async function refreshDetails() {
   const id = selectedId;
-  if (id == null || detailsCollapsed) return;
+  if (id == null) return;
+  if (detailsCollapsed) {
+    // The banner shows only the name, which the list already has.
+    const name = selectedTorrent()?.name ?? "";
+    $("details-name").textContent = name;
+    $("details-name").title = name;
+    return;
+  }
   try {
     const details = await invoke("torrent_details", { id });
     if (id === selectedId) renderDetails(details); // not a stale answer
@@ -273,5 +283,30 @@ $("collapse-details").addEventListener("click", () => {
   detailsCollapsed = !detailsCollapsed;
   localStorage.setItem("detailsCollapsed", detailsCollapsed);
   showDetails();
+});
+
+// The panel's height, dragged by its top edge; css/details.css keeps it within the window.
+function setDetailsHeight(px) {
+  px = Math.round(Math.max(112, Math.min(px, $("torrents-view").clientHeight - 64))); // the CSS's 7rem and 4rem
+  $("details").style.setProperty("--details-height", `${px}px`);
+  localStorage.setItem("detailsHeight", px);
+}
+// Not clamped to this window: a taller one later gets the saved height back.
+const savedHeight = localStorage.getItem("detailsHeight");
+if (savedHeight) $("details").style.setProperty("--details-height", `${Number(savedHeight)}px`);
+const resizer = $("details-resize");
+resizer.addEventListener("pointerdown", (event) => {
+  event.preventDefault(); // no text selection while dragging
+  resizer.setPointerCapture(event.pointerId);
+});
+resizer.addEventListener("pointermove", (event) => {
+  if (resizer.hasPointerCapture(event.pointerId))
+    setDetailsHeight($("details").getBoundingClientRect().bottom - event.clientY);
+});
+resizer.addEventListener("keydown", (event) => {
+  const step = { ArrowUp: 24, ArrowDown: -24 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  setDetailsHeight($("details").offsetHeight + step);
 });
 showDetails();

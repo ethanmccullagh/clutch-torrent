@@ -2,7 +2,7 @@
 
 Open work only; git keeps what's done.
 
-- Found a problem or an idea? Add a line with the next ID: B7, C6, F18 (B bug, C cleanup, F feature).
+- Found a problem or an idea? Add a line with the next ID: B8, C6, F18 (B bug, C cleanup, F feature).
 - Done? Delete its line and say its ID, for the commit message.
 
 ## Bugs
@@ -45,3 +45,4 @@ To try in the running app; delete each once it passes.
 - Remove: Cancel and Escape keep the torrent; unchecked keeps the files; checked deletes them but leaves other files in the folder.
 - Categories: add, reject bad and duplicate names, remove; the Add dialog's category and subcategory pick the right folder on disk.
 - Torrent list and details panel: narrow and wide windows, light and dark themes, keyboard selection, collapse remembered after restart.
+- Details panel height: drag the handle on its top edge (and Up/Down when it's focused); resize the window smaller and larger: the header and tabs never scroll away, the list keeps some room, and the height comes back after a restart.

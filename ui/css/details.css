@@ -3,7 +3,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden; /* the list and the panel scroll on their own */
-  position: relative; /* for the collapsed panel's tag */
 }
 /* The lowest surface step, so the app bar and the details panel stand apart from it. */
 .torrent-list {
@@ -14,54 +13,83 @@
   scrollbar-color: var(--on-surface-variant) var(--surface-container-lowest);
 }
 .details {
-  flex: 0 0 40%;
-  overflow-y: auto;
+  /* The height the user dragged it to (js/details.js), kept within the window: room for the
+     header and tabs, and some list above it. Only the open tab's content scrolls. */
+  flex: 0 0 clamp(7rem, var(--details-height, 40%), calc(100% - 4rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--surface-container-low); /* a bottom sheet */
   scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
   border-top: 1px solid var(--outline-variant);
-  padding: 0.5rem 1rem 1rem;
+  padding: 0 1rem;
 }
-/* Collapsed: only the expand button, as a tag on the bottom right, over the list. */
+/* Material 3 bottom sheet drag handle: a 32x4 pill in the strip along the top edge. */
+.details-resize {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 0.75rem;
+  margin: 0 -1rem;
+  cursor: row-resize;
+  touch-action: none;
+}
+.details-resize::before {
+  content: "";
+  width: 32px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--on-surface-variant);
+  opacity: 0.4;
+}
+.details-resize:hover::before {
+  opacity: 0.8;
+}
+.details-resize:focus-visible {
+  outline: 3px solid var(--secondary);
+  outline-offset: -3px;
+}
+/* Not while collapsed: this id rule would beat the class rule that hides the body. */
+.details:not(.collapsed) #details-body:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Collapsed: a banner across the bottom with the name and the expand button. */
 .details.collapsed {
-  position: absolute;
-  right: 1rem;
-  bottom: 0;
-  overflow: visible;
-  padding: 0;
-  background: var(--primary); /* filled, like .button.contained, so it stands out */
-  border: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
+  flex: none;
+  padding: 0.25rem 1rem;
 }
-.details.collapsed:hover {
-  background-image: linear-gradient(var(--hover), var(--hover));
-  --state: var(--on-primary);
-}
-.details.collapsed #collapse-details {
-  color: var(--on-primary);
-}
-.details.collapsed > :not(.details-header),
-.details.collapsed h2 {
+.details.collapsed > :not(.details-header) {
   display: none;
 }
 .details.collapsed #collapse-details svg {
   transform: rotate(180deg);
 }
 .details-header {
+  flex: none;
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
 }
 .details-header h2 {
   flex: 1;
+  min-width: 0;
   margin: 0.4rem 0 0;
   font-size: 1rem;
   font-weight: 500;
-  overflow-wrap: anywhere; /* long names without spaces */
+  /* One line: a long name would push the tabs down. The full name is in the tooltip. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .details-message {
   color: var(--on-surface-variant);
 }
 .details-tabs {
+  flex: none;
   display: flex;
   margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
   padding: 0 0.5rem;
@@ -96,8 +124,12 @@
   outline-offset: -2px; /* inside: the strip clips outside */
 }
 .details [role="tabpanel"] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   max-width: none;
-  padding-top: 0.75rem;
+  margin: 0 -1rem; /* the scrollbar at the panel's edge */
+  padding: 0.75rem 1rem 1rem;
 }
 .details dl {
   display: grid;

@@ -71,7 +71,7 @@ function every(ms, task) {
 }
 
 refreshTorrents().then(() => every(1000, refreshTorrents));
-every(1000, refreshDetails); // does nothing while nothing is selected or it's collapsed
+every(1000, refreshDetails); // while collapsed, only the name, from the list
 // Port forwarding finishes, retries and changes in the background.
 every(2000, () => invoke("bridge_status").then(showStatus));
 // Fill the VPN tab with the values from the last successful connect.
