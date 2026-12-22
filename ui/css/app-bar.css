@@ -3,7 +3,7 @@
   align-items: center;
   gap: 1rem;
   padding: 0.5rem 1rem; /* the buttons in from the window's edges */
-  background: var(--surface-container); /* a top app bar, over the list's lowest step */
+  background: var(--surface-container-high); /* two steps above the page, to stand apart from the list */
   color: var(--on-surface);
 }
 .actions {

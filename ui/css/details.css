@@ -4,13 +4,13 @@
   flex-direction: column;
   overflow: hidden; /* the list and the panel scroll on their own */
 }
-/* The lowest surface step, so the app bar and the details panel stand apart from it. */
+/* The page's base surface; the details panel and the bars are containers a step up. */
 .torrent-list {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  background: var(--surface-container-lowest);
-  scrollbar-color: var(--on-surface-variant) var(--surface-container-lowest);
+  background: var(--surface);
+  scrollbar-color: var(--on-surface-variant) var(--surface);
 }
 .details {
   /* The height the user dragged it to (js/details.js), kept within the window: room for the
@@ -21,7 +21,6 @@
   overflow: hidden;
   background: var(--surface-container-low); /* a bottom sheet */
   scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
-  border-top: 1px solid var(--outline-variant);
   padding: 0 1rem;
 }
 /* Material 3 bottom sheet drag handle: a 32x4 pill in the strip along the top edge. */
@@ -57,10 +56,25 @@
   display: flex;
   flex-direction: column;
 }
-/* Collapsed: a banner across the bottom with the name and the expand button. */
+/* Collapsed: a banner across the bottom with the name and the expand button, in the selected
+   row's colour, as it names the selected torrent. */
 .details.collapsed {
   flex: none;
   padding: 0.25rem 1rem;
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+}
+.details.collapsed .details-header {
+  align-items: center;
+}
+.details.collapsed h2 {
+  margin: 0;
+}
+.details.collapsed #collapse-details {
+  width: 32px; /* the banner stays low */
+  height: 32px;
+  color: var(--on-secondary-container);
+  --state: var(--on-secondary-container);
 }
 .details.collapsed > :not(.details-header) {
   display: none;
