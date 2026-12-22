@@ -62,6 +62,12 @@ const commands = {
       setTimeout(() => {
         if (params.has("select") || params.has("remove"))
           document.querySelector("#torrent-rows tr")?.click();
+        if (params.has("multi")) {
+          const rows = document.querySelectorAll("#torrent-rows tr");
+          rows[0]?.click();
+          rows[2]?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+        }
+        if (params.has("sort")) document.getElementById("sort").click();
         if (params.has("remove")) document.getElementById("remove-torrent").click();
         if (params.has("settings")) document.getElementById("open-settings").click();
         // Once the page shows (opening it selects General first), switch to the tab asked for.
@@ -87,8 +93,8 @@ const commands = {
   subcategories: () => ["Dune", "Arrival"],
   set_theme: () => null,
   set_paused: () => null,
-  remove_torrent: ({ id }) => {
-    torrents.splice(torrents.findIndex((t) => t.id === id), 1);
+  remove_torrent: ({ ids }) => {
+    for (const id of ids) torrents.splice(torrents.findIndex((t) => t.id === id), 1);
   },
 };
 

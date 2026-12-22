@@ -11,7 +11,10 @@ table {
 }
 td {
   padding: 0.45rem 0.75rem;
-  border-bottom: 1px solid var(--outline-variant);
+  /* One colour that shows on both the page and secondary-container (outline-variant vanishes
+     into the selected rows in the dark theme), so it stays put whatever is selected. Opaque:
+     a see-through collapsed border is painted twice between rows. */
+  border-bottom: 1px solid color-mix(in srgb, var(--outline) 50%, var(--surface));
 }
 /* Material 3 list items: a state layer on hover, secondary-container when selected. */
 tbody tr:hover {

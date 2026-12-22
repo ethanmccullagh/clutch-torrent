@@ -380,18 +380,26 @@ pub async fn set_paused(
     Ok(())
 }
 
-/// With `delete_files`, deletes only the torrent's own files, then the folders it leaves empty.
+/// With `delete_files`, deletes only the torrents' own files, then the folders they leave empty.
+/// One failure doesn't stop the rest; every failure is reported.
 #[tauri::command]
 pub async fn remove_torrent(
     app: tauri::AppHandle,
-    id: usize,
+    ids: Vec<usize>,
     delete_files: bool,
 ) -> Result<(), String> {
-    session(&app)
-        .await?
-        .delete(id.into(), delete_files)
-        .await
-        .map_err(|e| format!("{e:#}"))
+    let session = session(&app).await?;
+    let mut errors = Vec::new();
+    for id in ids {
+        if let Err(e) = session.delete(id.into(), delete_files).await {
+            errors.push(format!("{e:#}"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
 }
 
 #[cfg(test)]

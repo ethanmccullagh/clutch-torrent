@@ -20,6 +20,7 @@
     <script src="js/list.js" defer></script>
     <script src="js/toolbar.js" defer></script>
     <script src="js/details.js" defer></script>
+    <script src="js/sort.js" defer></script>
     <script src="js/dialogs.js" defer></script>
     <script src="js/categories.js" defer></script>
     <script src="js/settings.js" defer></script>
@@ -78,6 +79,25 @@
         </button>
       </div>
       <div class="actions">
+        <!-- Material "sort"; the menu is a dropdown() (js/sort.js). -->
+        <div class="dropdown">
+          <button
+            id="sort"
+            type="button"
+            class="button text icon-only"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="sort-options"
+            aria-label="Sort"
+            title="Sort"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z" />
+            </svg>
+          </button>
+          <ul id="sort-options" class="dropdown-options" role="listbox" aria-label="Sort by" hidden></ul>
+        </div>
         <!-- Icon-only (Material "settings"): the label is the tooltip and aria-label. -->
         <button
           id="open-settings"
@@ -98,7 +118,7 @@
       <div id="torrent-list" class="torrent-list">
         <!-- A grid so rows can be selected (click, or Enter/Space on a focused row). One cell per
            row, three lines in it (js/list.js). -->
-        <table id="torrents" role="grid" aria-label="Torrents">
+        <table id="torrents" role="grid" aria-label="Torrents" aria-multiselectable="true">
           <tbody id="torrent-rows"></tbody>
         </table>
         <p id="empty" class="empty">

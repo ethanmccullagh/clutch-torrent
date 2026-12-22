@@ -80,3 +80,7 @@ html:not([data-keyboard]) .dropdown-button:focus-visible:not([aria-expanded="tru
 .dropdown-options [aria-selected="true"].active {
   background-image: linear-gradient(var(--hover), var(--hover));
 }
+/* The six sort orders always fit: no scrolling. */
+#sort-options {
+  max-height: none;
+}

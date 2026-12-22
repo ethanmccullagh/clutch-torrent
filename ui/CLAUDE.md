@@ -7,9 +7,10 @@ The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this
 - `index.html`: the whole page, loading the scripts and stylesheets in order
 - `js/theme.js`: sets `data-theme` on `<html>` before the first paint (not deferred)
 - `js/core.js`: `invoke` from `window.__TAURI__` (`withGlobalTauri`), `$`
-- `js/list.js`: the torrent list, status line, formatters
-- `js/toolbar.js`: Start/Stop and Remove for the selected torrent
+- `js/list.js`: the torrent list, selection (`selectedIds`), sort orders, status line, formatters
+- `js/toolbar.js`: Start/Stop and Remove for the selected torrents
 - `js/details.js`: the details panel, and the shared `element`, `icon` and `dropdown` helpers
+- `js/sort.js`: the sort menu in the app bar
 - `js/dialogs.js`: the snackbar, dialog close buttons
 - `js/categories.js`: the Add flow's category dialog, file preview, Smart Sorting
 - `js/settings.js`: the settings page, tabs, theme, proxy port, VPN mode

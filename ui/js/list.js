@@ -5,8 +5,65 @@ const pending = [];
 let engineError = null;
 const EMPTY_TEXT = $("empty").textContent;
 let nextPendingId = 1;
-// The selected torrent's id (click a row), or null; the toolbar acts on it.
-let selectedId = null;
+// The selected torrents' ids; the toolbar acts on them. The anchor is where a Shift+click
+// range starts: the last row clicked without Shift.
+let selectedIds = new Set();
+let selectionAnchor = null;
+const singleSelected = () => (selectedIds.size === 1 ? [...selectedIds][0] : null);
+
+// Each sort orders the list; ties go newest first. librqbit's ids are given in the order torrents
+// are added, so they stand in for the time added.
+const SORTS = {
+  newest: { label: "Newest", compare: (a, b) => b.id - a.id },
+  oldest: { label: "Oldest", compare: (a, b) => a.id - b.id },
+  ratio: { label: "Ratio", compare: (a, b) => (b.ratio ?? -1) - (a.ratio ?? -1) },
+  status: { label: "Status", compare: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) },
+  down: { label: "Download speed", compare: (a, b) => b.down - a.down },
+  up: { label: "Upload speed", compare: (a, b) => b.up - a.up },
+};
+const STATUS_ORDER = ["downloading", "seeding", "checking", "paused", "error"];
+let sortBy = localStorage.getItem("sortBy") in SORTS ? localStorage.getItem("sortBy") : "newest";
+const sortedTorrents = () => [...torrents].sort((a, b) => SORTS[sortBy].compare(a, b) || b.id - a.id);
+
+// Click: just this one (again: none). Ctrl/Cmd+click: add or take away. Shift+click: the rows
+// from the anchor to this one, in the order shown.
+function selectRange(id) {
+  const ids = sortedTorrents().map((t) => t.id);
+  const [from, to] = [ids.indexOf(selectionAnchor), ids.indexOf(id)].sort((a, b) => a - b);
+  if (from >= 0) selectedIds = new Set(ids.slice(from, to + 1));
+}
+function choose(id, event) {
+  if (event.shiftKey && selectionAnchor !== null) {
+    selectRange(id);
+  } else {
+    if (event.ctrlKey || event.metaKey) {
+      if (!selectedIds.delete(id)) selectedIds.add(id);
+    } else {
+      selectedIds = singleSelected() === id ? new Set() : new Set([id]);
+    }
+    selectionAnchor = id;
+  }
+  renderTorrents();
+  showDetails();
+}
+
+// Up/Down: the next row, selected alone. With Shift: the selection grows or shrinks from the
+// anchor. With Ctrl/Cmd: focus moves, the selection stays (Ctrl+Space then adds the row).
+function moveByKey(id, step, event) {
+  const ids = sortedTorrents().map((t) => t.id);
+  const next = ids[ids.indexOf(id) + step];
+  if (next === undefined) return;
+  if (event.shiftKey) {
+    if (selectionAnchor === null || !selectedIds.size) selectionAnchor = id;
+    selectRange(next);
+  } else if (!(event.ctrlKey || event.metaKey)) {
+    selectedIds = new Set([next]);
+    selectionAnchor = next;
+  }
+  renderTorrents();
+  showDetails();
+  $("torrent-rows").querySelector(`[data-focus-key="row-${next}"]`)?.focus();
+}
 
 const STATUS_LABELS = {
   pending: "Fetching metadata…",
@@ -35,23 +92,23 @@ function renderTorrents() {
   // The rows are rebuilt every second: put keyboard focus back on the same control.
   const focusKey = document.activeElement?.dataset.focusKey;
   rows.replaceChildren();
-  for (const t of [...torrents, ...pending]) {
+  for (const t of [...sortedTorrents(), ...pending]) {
     const tr = document.createElement("tr");
     if (t.status !== "pending") {
       tr.tabIndex = 0;
       tr.dataset.focusKey = `row-${t.id}`;
-      tr.setAttribute("aria-selected", t.id === selectedId);
-      // Clicking again unselects.
-      const choose = () => {
-        selectedId = t.id === selectedId ? null : t.id;
-        renderTorrents();
-        showDetails();
-      };
-      tr.addEventListener("click", choose);
+      tr.setAttribute("aria-selected", selectedIds.has(t.id));
+      tr.addEventListener("click", (event) => choose(t.id, event));
+      tr.addEventListener("mousedown", (event) => event.shiftKey && event.preventDefault()); // no text selection
       tr.addEventListener("keydown", (event) => {
-        if (event.target === tr && (event.key === "Enter" || event.key === " ")) {
+        if (event.target !== tr) return;
+        const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          choose();
+          choose(t.id, event);
+        } else if (step) {
+          event.preventDefault(); // not a scroll: focus() scrolls the row into view
+          moveByKey(t.id, step, event);
         }
       });
     }
@@ -171,9 +228,27 @@ async function refreshTorrents() {
     torrents = [];
     engineError = String(error);
   }
-  if (selectedId !== null && !torrents.some((t) => t.id === selectedId)) {
-    selectedId = null; // removed
+  const gone = [...selectedIds].filter((id) => !torrents.some((t) => t.id === id)); // removed
+  if (gone.length) {
+    for (const id of gone) selectedIds.delete(id);
     showDetails();
   }
   renderTorrents();
 }
+// Ctrl/Cmd+A on the list selects every torrent.
+$("torrent-rows").addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === "a") {
+    event.preventDefault();
+    selectedIds = new Set(torrents.map((t) => t.id));
+    renderTorrents();
+    showDetails();
+  }
+});
+// A click on the list's empty space, below the torrents, unselects them all.
+$("torrent-list").addEventListener("click", (event) => {
+  if (event.target.closest("tr") || !selectedIds.size) return;
+  selectedIds = new Set();
+  selectionAnchor = null;
+  renderTorrents();
+  showDetails();
+});

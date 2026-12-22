@@ -21,7 +21,7 @@ Open work only; git keeps what's done.
 Roughly in priority order.
 
 - **F3** Torrent details: choose which files to download, file priority, a peer list.
-- **F4** Select several torrents, sort by any column, filter and search.
+- **F4** Filter and search the torrent list.
 - **F5** Open `magnet:` links and `.torrent` files from the OS, and drag and drop onto the window.
 - **F6** System tray: close to tray, start on login.
 - **F7** Auto-update and code-signed builds.
@@ -44,5 +44,6 @@ To try in the running app; delete each once it passes.
 - Set a ratio limit below a finished torrent's ratio: it stops, and keeps seeding if started again.
 - Remove: Cancel and Escape keep the torrent; unchecked keeps the files; checked deletes them but leaves other files in the folder.
 - Categories: add, reject bad and duplicate names, remove; the Add dialog's category and subcategory pick the right folder on disk.
+- Multi-select and sort: Ctrl+click, Shift+click, Shift+Up/Down and Ctrl+A select (Up/Down alone move the selection, Ctrl+Up/Down then Ctrl+Space add one); Start/Stop and Remove act on all of them; each sort order (speeds reorder live); the sort is remembered after a restart.
 - Torrent list and details panel: narrow and wide windows, light and dark themes, keyboard selection, collapse remembered after restart.
 - Details panel height: drag the handle on its top edge (and Up/Down when it's focused); resize the window smaller and larger: the header and tabs never scroll away, the list keeps some room, and the height comes back after a restart.

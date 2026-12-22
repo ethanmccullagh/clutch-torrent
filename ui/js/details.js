@@ -39,8 +39,10 @@ function icon(d) {
 
 // A drop-down instead of a native <select>, whose macOS menu doesn't match the app: a button that
 // opens a listbox (ARIA "select-only combobox"). Focus stays on the button; the highlighted
-// option is its aria-activedescendant. `onPick(value)`: when the user chooses one.
+// option is its aria-activedescendant. `onPick(value)`: when the user chooses one. An icon-only
+// button keeps its icon, and its list is as wide as the options, right-aligned under it.
 function dropdown(button, list, onPick) {
+  const iconOnly = button.classList.contains("icon-only");
   let options = []; // { value, label }
   let value = null;
   let active = 0;
@@ -65,8 +67,8 @@ function dropdown(button, list, onPick) {
     const at = button.getBoundingClientRect();
     const height = list.offsetHeight;
     const below = innerHeight - at.bottom - 4 >= height || at.top - 4 < height;
-    list.style.left = `${at.left}px`;
-    list.style.width = `${at.width}px`;
+    list.style.width = iconOnly ? "" : `${at.width}px`;
+    list.style.left = `${iconOnly ? at.right - list.offsetWidth : at.left}px`;
     list.style.top = `${below ? at.bottom + 4 : at.top - 4 - height}px`;
     highlight(Math.max(0, options.findIndex((o) => o.value === value)));
   };
@@ -126,7 +128,7 @@ function dropdown(button, list, onPick) {
     select(v) {
       value = v;
       const i = options.findIndex((o) => o.value === v);
-      button.textContent = options[i]?.label ?? "";
+      if (!iconOnly) button.textContent = options[i]?.label ?? "";
       for (const [j, li] of items().entries()) li.setAttribute("aria-selected", j === i);
     },
   };
@@ -252,25 +254,29 @@ function showDetailsMessage(title, message) {
 }
 
 async function refreshDetails() {
-  const id = selectedId;
-  if (id == null) return;
+  if (!selectedIds.size) return;
+  const id = singleSelected();
   if (detailsCollapsed) {
     // The banner shows only the name, which the list already has.
-    const name = selectedTorrent()?.name ?? "";
+    const name = id === null ? `${selectedIds.size} torrents selected` : (selectedTorrents()[0]?.name ?? "");
     $("details-name").textContent = name;
     $("details-name").title = name;
     return;
   }
+  if (id === null) {
+    showDetailsMessage(`${selectedIds.size} torrents selected`, "Select one torrent to see its details.");
+    return;
+  }
   try {
     const details = await invoke("torrent_details", { id });
-    if (id === selectedId) renderDetails(details); // not a stale answer
+    if (id === singleSelected()) renderDetails(details); // not a stale answer
   } catch (error) {
-    if (id === selectedId) showDetailsMessage("Details", String(error));
+    if (id === singleSelected()) showDetailsMessage("Details", String(error));
   }
 }
 
 function showDetails() {
-  $("details").hidden = selectedId === null;
+  $("details").hidden = !selectedIds.size;
   $("details").classList.toggle("collapsed", detailsCollapsed);
   const button = $("collapse-details");
   button.setAttribute("aria-expanded", !detailsCollapsed);
