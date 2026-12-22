@@ -5,10 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Clutch</title>
     <link rel="icon" href="icons/clutch-logo.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/app-bar.css" />
+    <link rel="stylesheet" href="css/list.css" />
+    <link rel="stylesheet" href="css/dropdown.css" />
+    <link rel="stylesheet" href="css/categories.css" />
+    <link rel="stylesheet" href="css/details.css" />
+    <link rel="stylesheet" href="css/settings.css" />
+    <link rel="stylesheet" href="css/status-bar.css" />
+    <link rel="stylesheet" href="css/dialogs.css" />
     <!-- Not deferred: sets the saved theme before the first paint, so there's no flash. -->
-    <script src="theme.js"></script>
-    <script src="main.js" defer></script>
+    <script src="js/theme.js"></script>
+    <script src="js/core.js" defer></script>
+    <script src="js/list.js" defer></script>
+    <script src="js/toolbar.js" defer></script>
+    <script src="js/details.js" defer></script>
+    <script src="js/dialogs.js" defer></script>
+    <script src="js/categories.js" defer></script>
+    <script src="js/settings.js" defer></script>
+    <script src="js/torrent-settings.js" defer></script>
+    <script src="js/profiles.js" defer></script>
+    <script src="js/connection.js" defer></script>
   </head>
   <body>
     <!-- One bar: torrent actions left, app actions right. No logo or name: the window's own
@@ -33,7 +50,7 @@
             <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
           </svg>
         </button>
-        <!-- Start or Stop, whichever the selected torrent allows (main.js swaps the icon). -->
+        <!-- Start or Stop, whichever the selected torrent allows (js/toolbar.js swaps the icon). -->
         <button
           id="start-stop"
           class="button text icon-only"
@@ -80,7 +97,7 @@
     <main id="torrents-view">
       <div id="torrent-list" class="torrent-list">
         <!-- A grid so rows can be selected (click, or Enter/Space on a focused row). One cell per
-           row, three lines in it (main.js). -->
+           row, three lines in it (js/list.js). -->
         <table id="torrents" role="grid" aria-label="Torrents">
           <tbody id="torrent-rows"></tbody>
         </table>
@@ -88,7 +105,7 @@
           No torrents yet. Add a magnet link or a .torrent file.
         </p>
       </div>
-      <!-- The selected torrent's details (F14), filled by main.js. Read only. Shown while a
+      <!-- The selected torrent's details (F14), filled by js/details.js. Read only. Shown while a
            torrent is selected; the header's button collapses it to the header. -->
       <aside id="details" class="details" aria-labelledby="details-name" hidden>
         <div class="details-header">
@@ -461,7 +478,7 @@
             <legend>Profile</legend>
             <label for="profile" id="profile-label">WireGuard profile</label>
             <div class="field-row">
-              <!-- A custom drop-down (dropdown() in main.js), like the category one. -->
+              <!-- A custom drop-down (dropdown() in js/details.js), like the category one. -->
               <div class="dropdown">
                 <button
                   id="profile"
@@ -561,7 +578,7 @@
         DHT: <span id="dht-nodes">0</span>
       </span>
       <span class="spacer"></span>
-      <!-- Total speeds of all torrents (main.js). -->
+      <!-- Total speeds of all torrents (js/list.js). -->
       <span class="status-total" title="Total download speed"
         >↓ <strong id="total-down">0 B/s</strong></span
       >
@@ -616,7 +633,7 @@
         <h3 class="dialog-subheading">Saving to…</h3>
         <div class="field-row">
           <div>
-            <!-- A custom drop-down (dropdown() in main.js), not a <select>: the native macOS
+            <!-- A custom drop-down (dropdown() in js/details.js), not a <select>: the native macOS
                  menu doesn't match the app. -->
             <span id="add-category-label" class="visually-hidden"
               >Category</span

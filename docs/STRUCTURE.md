@@ -34,9 +34,24 @@ the crates opt in with `name.workspace = true`. One `Cargo.lock` and one `target
 │   │   ├── capabilities/     Tauri permissions for the frontend
 │   │   ├── icons/            generated from desktop/ui/icons/clutch-logo.svg
 │   │   └── src/
-│   │       ├── main.rs       Tauri commands: bridge start/stop, settings, torrents
-│   │       └── torrents.rs   librqbit session, proxied through the bridge
-│   └── ui/               frontend: plain HTML/JS/CSS, no npm
+│   │       ├── main.rs       `AppState`, startup, the list of Tauri commands
+│   │       ├── settings.rs   settings.json (`Settings`), `write_atomically`, settings commands
+│   │       ├── vpn.rs        `BridgeSlot`: connect, disconnect, `keep_connected`, status
+│   │       ├── profiles.rs   WireGuard profiles and their keys, import/delete commands
+│   │       ├── uploads.rs    all-time upload totals, ratio limit
+│   │       ├── torrents.rs   `Engine` and `Route`: the librqbit session, proxied through the bridge
+│   │       └── torrents/
+│   │           ├── settings.rs   `TorrentSettings` (the Torrents tab)
+│   │           ├── session.rs    librqbit `SessionOptions` for each route
+│   │           ├── add.rs        adding and previewing torrents, category folders
+│   │           ├── commands.rs   torrent commands: list, details, add, pause, remove
+│   │           └── tests.rs      engine tests through the real VPN
+│   ├── ui/               frontend: plain HTML/JS/CSS, no npm
+│   │   ├── index.html
+│   │   ├── js/               classic scripts sharing one global scope, loaded in order
+│   │   │                     (index.html): theme.js first, then core.js … connection.js
+│   │   └── css/              stylesheets, loaded in order; theme.css holds the colour variables
+│   └── mock/             the UI with placeholder data in a browser (scripts/ui-mock.sh)
 ├── scripts/              install-desktop-entry.sh (Linux taskbar icon for dev builds)
 ├── README.md             what it is, for users
 ├── DEVELOPMENT.md        how to build, run and test it

@@ -1,11 +1,15 @@
 //! WireGuard profiles: the config's public parts are saved in settings.json, the private key in
 //! the OS keyring (or, if the user chose it because no keyring was running, in `keys.json`).
 
+use crate::settings::{settings_view, Settings, SettingsView};
+use crate::vpn::disconnect;
+use crate::{blocking, AppState};
 use ini::Ini;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use tauri::State;
 
 const KEYRING_SERVICE: &str = "clutch";
 
@@ -192,7 +196,137 @@ fn write_keys(path: &Path, keys: &HashMap<String, String>) -> Result<(), String>
         };
     }
     let text = serde_json::to_string_pretty(keys).expect("a string map serializes");
-    crate::write_atomically(path, &text).map_err(err)
+    crate::settings::write_atomically(path, &text).map_err(err)
+}
+
+/// Why `import_profile` failed. `keyringUnavailable`: the frontend offers to save the key in a
+/// file instead (`use_file`).
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ImportError {
+    KeyringUnavailable { message: String },
+    Failed { message: String },
+}
+
+fn failed(message: String) -> ImportError {
+    ImportError::Failed { message }
+}
+
+/// Save a WireGuard config (its text) as a profile: the private key in the keyring, or in
+/// `keys.json` with `use_file`. The same config twice is refused.
+#[tauri::command]
+pub async fn import_profile(
+    state: State<'_, AppState>,
+    name: String,
+    text: String,
+    use_file: bool,
+) -> Result<SettingsView, ImportError> {
+    let (mut profile, key) = Profile::parse(name, &text).map_err(failed)?;
+    if use_file {
+        profile.key_store = KeyStore::File;
+    }
+    let same_server: Vec<Profile> = Settings::load(&state.settings_path)
+        .map_err(failed)?
+        .profiles
+        .into_iter()
+        .filter(|p| p.same_server(&profile))
+        .collect();
+    let keys_path = state.keys_path.clone();
+    let p = profile.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        for other in same_server {
+            if other.load_key(&keys_path).map_err(KeyError::Other)? == key {
+                let name = other.name;
+                return Err(KeyError::Other(format!(
+                    "this config is already saved as {name}"
+                )));
+            }
+        }
+        p.save_key(&key, &keys_path)
+    })
+    .await
+    .map_err(|e| failed(e.to_string()))?
+    .map_err(|e| match e {
+        KeyError::KeyringUnavailable(message) => ImportError::KeyringUnavailable { message },
+        KeyError::Other(message) => failed(message),
+    })?;
+
+    // With none chosen (the first, or the chosen one was deleted), this one is: keep_connected
+    // connects with it.
+    let added = profile.clone();
+    let update = Settings::update(&state.settings_path, |s| {
+        if s.active_profile.is_none() {
+            s.active_profile = Some(added.id.clone());
+        }
+        s.profiles.push(added);
+    });
+    if let Err(e) = update {
+        let keys_path = state.keys_path.clone();
+        if let Err(e) = blocking(move || profile.delete_key(&keys_path)).await {
+            eprintln!("{e}"); // the key stays behind
+        }
+        return Err(failed(e));
+    }
+    settings_view(&state).map_err(failed)
+}
+
+/// Delete a profile and its private key. The one in use too: the VPN disconnects (torrents
+/// first), and stays so until another profile is chosen.
+#[tauri::command]
+pub async fn delete_profile(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<SettingsView, String> {
+    let mut slot = state.bridge.lock().await; // no connect in the meantime
+    let settings = Settings::load(&state.settings_path)?;
+    let Some(profile) = settings.profiles.into_iter().find(|p| p.id == id) else {
+        return settings_view(&state);
+    };
+    if settings.active_profile.as_ref() == Some(&id) {
+        disconnect(&app, &mut slot).await;
+        slot.vpn_error = None; // not a failure: nothing to connect with until one is chosen
+        slot.reset_retry();
+    }
+    // The key first: if that fails the profile stays, so no key is ever left without one.
+    let keys_path = state.keys_path.clone();
+    blocking(move || profile.delete_key(&keys_path)).await?;
+    Settings::update(&state.settings_path, |s| {
+        s.profiles.retain(|p| p.id != id);
+        if s.active_profile.as_ref() == Some(&id) {
+            s.active_profile = None;
+        }
+    })?;
+    settings_view(&state)
+}
+
+/// Import the config file saved before profiles existed. Kept on failure (and the engine then
+/// waits for a connect rather than running directly); the next successful connect drops it.
+pub fn import_old_config(
+    settings: &mut Settings,
+    settings_path: &PathBuf,
+    keys_path: &PathBuf,
+) -> Result<(), String> {
+    let path = std::path::Path::new(&settings.config_path);
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let (profile, key) = Profile::parse(name, &text)?;
+    profile.save_key(&key, keys_path).map_err(|e| match e {
+        KeyError::KeyringUnavailable(e) => format!("no keyring: {e}"),
+        KeyError::Other(e) => e,
+    })?;
+    settings.active_profile = Some(profile.id.clone());
+    settings.profiles.push(profile.clone());
+    settings.config_path.clear();
+    settings.save(settings_path).inspect_err(|_| {
+        let _ = profile.delete_key(keys_path);
+        settings.profiles.pop();
+        settings.active_profile = None;
+    })
 }
 
 #[cfg(test)]

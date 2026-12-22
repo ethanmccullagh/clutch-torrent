@@ -1,11 +1,11 @@
 // Stands in for the Tauri backend so desktop/ui can be opened in a plain browser with
 // placeholder data (scripts/ui-mock.sh), and reloads it when a file changes. Loaded before
-// theme.js and main.js. Not part of the app: it lives outside desktop/ui, which Tauri bundles.
+// the app's scripts. Not part of the app: it lives outside desktop/ui, which Tauri bundles.
 //
 // Query parameters: ?theme=light (default dark), &select (opens the details panel on the first
 // torrent), &settings (the settings page; &tab=vpn, torrents or categories for a tab), &add (the Add dialog), &empty (no torrents), &off
 // (VPN disconnected: the engine error message).
-// In a block: classic scripts share one global scope, and main.js declares `torrents` too.
+// In a block: classic scripts share one global scope, and js/list.js declares `torrents` too.
 {
 const params = new URLSearchParams(location.search);
 window.__CLUTCH_THEME__ = params.get("theme") === "light" ? "light" : "dark";
@@ -103,17 +103,19 @@ window.__TAURI__ = {
 
 // Auto-reload (served by desktop/mock/serve.py): poll each file's X-Mtime once a second. A new
 // stylesheet is swapped in place, keeping the page's state; any other change reloads the page.
-const WATCHED = ["index.html", "styles.css", "main.js", "theme.js", "mock.js"];
 const seen = {};
 async function poll() {
-  for (const file of WATCHED) {
+  const assets = [...document.querySelectorAll('link[rel="stylesheet"], script[src]')].map(
+    (e) => (e.getAttribute("href") ?? e.getAttribute("src")).split("?")[0],
+  );
+  for (const file of ["index.html", ...assets]) {
     const mtime = await fetch(file, { method: "HEAD", cache: "no-store" })
       .then((r) => r.headers.get("X-Mtime"))
       .catch(() => null); // server stopped: keep the page, try again
     if (mtime == null) continue;
     if (seen[file] && seen[file] !== mtime) {
-      if (file !== "styles.css") return location.reload();
-      document.querySelector('link[href^="styles.css"]').href = `styles.css?${mtime}`;
+      if (!file.endsWith(".css")) return location.reload();
+      document.querySelector(`link[href^="${file}"]`).href = `${file}?${mtime}`;
     }
     seen[file] = mtime;
   }

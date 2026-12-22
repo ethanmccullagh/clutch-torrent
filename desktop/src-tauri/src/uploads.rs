@@ -188,7 +188,7 @@ fn save(
     per_torrent: &HashMap<String, impl serde::Serialize>,
 ) -> Result<(), String> {
     let text = serde_json::to_string(per_torrent).expect("a map of numbers serializes");
-    crate::write_atomically(path, &text)
+    crate::settings::write_atomically(path, &text)
         .map_err(|e| format!("couldn't save {}: {e}", path.display()))
 }
 

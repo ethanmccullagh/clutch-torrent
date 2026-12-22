@@ -24,7 +24,7 @@ docs/ROADMAP.md is the only issue tracker, and holds open work only: bugs, impro
 - `Bridge::start` must return user-fixable problems as errors, and runs in its own task so a panic on a malformed config (`config.rs`, `wireguard.rs`) becomes an error.
 - Categories: `check_folder_name` in the backend is the trust boundary (names become paths); the UI shows the same message first. A torrent's category isn't stored: it's its folder relative to the download folder.
 - Smart Sorting guesses a torrent's kind from its name and files only. Never look it up online: that tells a metadata site what's being downloaded.
-- Frontend (`desktop/ui/`): plain files, `window.__TAURI__`, no npm. Use the CSS variables in `styles.css`, never literal colours (light and dark themes). The CSP forbids inline `<script>` and `style=`.
+- Frontend (`desktop/ui/`): plain files, `window.__TAURI__`, no npm. Use the CSS variables in `css/theme.css`, never literal colours (light and dark themes). The CSP forbids inline `<script>` and `style=`.
 
 ## Tests
 

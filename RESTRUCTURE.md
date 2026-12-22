@@ -62,19 +62,18 @@ bridge/
 desktop/
   src-tauri/src/
     CLAUDE.md*                 app overview, how the modules fit together
-    main.rs                    only setup and command registration
-    settings.rs                Settings, write_atomically
-    bridge.rs + bridge/        BridgeSlot, connect/disconnect, keep_connected, status
-      CLAUDE.md*               VPN mode, kill switch, never Route::Direct on bad settings
-    commands/                  Tauri commands grouped: settings, profiles, torrents
-    torrents.rs + torrents/    Engine, routes, session options, add/preview
+    main.rs                    AppState, startup, command registration        (done)
+    settings.rs                Settings, write_atomically, settings commands  (done)
+    vpn.rs                     BridgeSlot, connect/disconnect, keep_connected, status (done)
+    profiles.rs                profiles and keys, import/delete commands      (done)
+    uploads.rs                 unchanged
+    torrents.rs + torrents/    Engine and Route; settings, session options, add/preview,
+                               torrent commands, tests                        (done)
       CLAUDE.md*               routes, port forwarding restarts, sessions never overlap
-    profiles.rs, uploads.rs    stay as they are (under 310 lines each)
   ui/
     CLAUDE.md*                 no npm, window.__TAURI__, CSS variables only, CSP, themes
-    main.js → js/              split by screen: list, toolbar, details, dialogs, categories,
-                               settings, shared helpers (format, dropdown)
-    styles.css → css/          split the same way
+    js/                        main.js split by section, classic scripts in order (done)
+    css/                       styles.css split by section, in order          (done)
   mock/CLAUDE.md*              what the UI mock is and how it fakes the backend
 scripts/CLAUDE.md*             what each script does
 ```
@@ -121,6 +120,10 @@ without also moving code.
 
 ### Phase 3: split and clean the app backend
 
+Moves done (steps 1–2). Commands live with their topic instead of a `commands/` folder, and
+the VPN code is `vpn.rs` (not `bridge.rs`, which reads like the bridge crate). Visibility is
+`pub`, like the existing modules (one binary crate, so `pub` is crate-wide).
+
 `main.rs` is 1,517 lines (about 200 of them tests) and `torrents.rs` is 1,209 (about 700 of them
 tests).
 
@@ -145,6 +148,10 @@ Stop after the moves (1–2) so the user can commit them before the comment work
 commits are easy to review.
 
 ### Phase 4: split and clean the frontend
+
+Moves done (steps 1, 2 and 4). They stayed classic scripts, not ES modules: no code changed, and
+the files share one global scope in their old order. A function one file calls while loading
+must be in that file or an earlier one (functions are hoisted only within their own file).
 
 `main.js` is 1,294 lines and `styles.css` is 1,273.
 
@@ -189,6 +196,4 @@ commits are easy to review.
 - Should a folder note be `CLAUDE.md`, or `README.md` with the root `CLAUDE.md` telling agents to
   read it? `CLAUDE.md` loads automatically in Claude Code. `README.md` also reads well on GitHub
   and for other agents.
-- Should the frontend move to ES modules (phase 4)? Or several plain `<script>` files sharing
-  globals, closer to today?
 - Should doc comments (`///`) on the bridge's public API stay for `cargo doc`, or go too?

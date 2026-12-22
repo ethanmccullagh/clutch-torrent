@@ -1,5 +1,5 @@
 // Loaded before the page renders (not deferred) so the saved theme applies without a flash.
-// The theme is the `data-theme` attribute on <html>; styles.css defines the colours for each.
+// The theme is the `data-theme` attribute on <html>; css/theme.css defines the colours for each.
 // It's saved in settings.json; the backend sets `__CLUTCH_THEME__` before any script runs.
 
 function currentTheme() {

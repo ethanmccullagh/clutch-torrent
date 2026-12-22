@@ -1,0 +1,169 @@
+/* ---- Details panel (F14): below the list, which shortens to make room ---- */
+#torrents-view {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* the list and the panel scroll on their own */
+  position: relative; /* for the collapsed panel's tag */
+}
+/* The lowest surface step, so the app bar and the details panel stand apart from it. */
+.torrent-list {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--surface-container-lowest);
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-lowest);
+}
+.details {
+  flex: 0 0 40%;
+  overflow-y: auto;
+  background: var(--surface-container-low); /* a bottom sheet */
+  scrollbar-color: var(--on-surface-variant) var(--surface-container-low);
+  border-top: 1px solid var(--outline-variant);
+  padding: 0.5rem 1rem 1rem;
+}
+/* Collapsed: only the expand button, as a tag on the bottom right, over the list. */
+.details.collapsed {
+  position: absolute;
+  right: 1rem;
+  bottom: 0;
+  overflow: visible;
+  padding: 0;
+  background: var(--primary); /* filled, like .button.contained, so it stands out */
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.details.collapsed:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+  --state: var(--on-primary);
+}
+.details.collapsed #collapse-details {
+  color: var(--on-primary);
+}
+.details.collapsed > :not(.details-header),
+.details.collapsed h2 {
+  display: none;
+}
+.details.collapsed #collapse-details svg {
+  transform: rotate(180deg);
+}
+.details-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.details-header h2 {
+  flex: 1;
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  font-weight: 500;
+  overflow-wrap: anywhere; /* long names without spaces */
+}
+.details-message {
+  color: var(--on-surface-variant);
+}
+.details-tabs {
+  display: flex;
+  margin: 0.75rem -1rem 0; /* the strip runs edge to edge */
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--surface-container-highest); /* Material 3: surface-variant */
+  /* If the five tabs don't fit (a narrow window, big counts) the strip still scrolls
+     (trackpad, or the arrow keys), but without a scrollbar taking up room under the tabs. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.details-tabs::-webkit-scrollbar {
+  display: none;
+}
+/* Underlined tabs, unlike the settings page's tinted ones. */
+/* Material 3 primary tabs: the active label in primary over a 3px indicator. */
+.details-tabs [role="tab"] {
+  flex-shrink: 0;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.85rem;
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 transparent;
+}
+.details-tabs [role="tab"][aria-selected="true"] {
+  color: var(--primary);
+  background: none;
+  box-shadow: inset 0 -3px 0 var(--primary);
+  --state: var(--primary);
+}
+.details-tabs [role="tab"][aria-selected="true"]:hover {
+  background: var(--hover);
+}
+.details-tabs [role="tab"]:focus-visible {
+  outline-offset: -2px; /* inside: the strip clips outside */
+}
+.details [role="tabpanel"] {
+  max-width: none;
+  padding-top: 0.75rem;
+}
+.details dl {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+}
+.details dt {
+  color: var(--on-surface-variant);
+}
+.details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.details .status.error {
+  cursor: default; /* the message is shown, not in a tooltip */
+}
+.details-hash {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.details-hash code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8rem;
+}
+.details-copy.icon-only {
+  flex-shrink: 0;
+  width: 28px; /* smaller than the toolbar's 40px: it sits in a line of text */
+  height: 28px;
+  border-radius: var(--radius);
+}
+.details-copy svg {
+  width: 18px; /* whole pixels: fractional sizes blur */
+  height: 18px;
+}
+.details-none {
+  margin: 0;
+  color: var(--on-surface-variant);
+}
+.details-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.details-list li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--outline-variant);
+}
+.details-list li:last-child {
+  border-bottom: 0;
+}
+.details-item-name {
+  overflow-wrap: anywhere;
+}
+.details-item-info {
+  font-size: 0.8rem;
+  color: var(--on-surface-variant);
+}
+.details-item-info.error {
+  color: var(--error);
+  min-height: 0;
+}
+.details-item-info.tracker.Working {
+  color: var(--success);
+}
