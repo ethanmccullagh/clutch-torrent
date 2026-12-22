@@ -380,12 +380,16 @@ pub async fn set_paused(
     Ok(())
 }
 
-/// Downloaded files are kept.
+/// With `delete_files`, deletes only the torrent's own files, then the folders it leaves empty.
 #[tauri::command]
-pub async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), String> {
+pub async fn remove_torrent(
+    app: tauri::AppHandle,
+    id: usize,
+    delete_files: bool,
+) -> Result<(), String> {
     session(&app)
         .await?
-        .delete(id.into(), false)
+        .delete(id.into(), delete_files)
         .await
         .map_err(|e| format!("{e:#}"))
 }
@@ -458,6 +462,56 @@ mod tests {
         assert_eq!(files, [("a.txt", 5), ("b.txt", 7)]);
         let urls: Vec<_> = d.trackers.iter().map(|t| t.url.as_str()).collect();
         assert_eq!(urls, ["http://127.0.0.1:9/ann"]);
+        engine.stop().await;
+    }
+
+    /// Behind a refusing proxy: no tunnel needed.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn removing_deletes_only_the_torrents_own_files() {
+        let refuser = ProxyPort::bind(0).await.unwrap();
+        let dir = std::env::temp_dir().join("clutch-test-remove");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("pair");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.txt"), "aaaaa").unwrap();
+        std::fs::write(folder.join("b.txt"), "bbbbbbb").unwrap();
+        std::fs::write(folder.join("mine.txt"), "not the torrent's").unwrap();
+        let engine = torrents::Engine::new(dir.clone(), None, TorrentSettings::default());
+        let route = torrents::Route::Vpn {
+            proxy_port: refuser.port(),
+            forwarded_port: None,
+        };
+        engine.run(route).await.unwrap();
+        let session = engine.session().await.unwrap();
+        let two_files = b"d8:announce22:http://127.0.0.1:9/ann4:infod5:filesld6:lengthi5e4:pathl5:a.txteed6:lengthi7e4:pathl5:b.txteee4:name4:pair12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        let add = || async {
+            let torrent = torrents::add(
+                &session,
+                librqbit::AddTorrent::from_bytes(two_files.as_slice()),
+                false,
+            )
+            .await
+            .unwrap();
+            torrent.wait_until_initialized().await.unwrap();
+            torrent.id()
+        };
+        let exists = |name: &str| folder.join(name).exists();
+
+        session.delete(add().await.into(), false).await.unwrap();
+        assert!(exists("a.txt") && exists("b.txt") && exists("mine.txt"));
+
+        session.delete(add().await.into(), true).await.unwrap();
+        assert!(
+            !exists("a.txt") && !exists("b.txt"),
+            "the torrent's files are kept"
+        );
+        assert!(exists("mine.txt"), "a file not in the torrent was deleted");
+
+        std::fs::remove_file(folder.join("mine.txt")).unwrap();
+        std::fs::write(folder.join("a.txt"), "aaaaa").unwrap();
+        session.delete(add().await.into(), true).await.unwrap();
+        assert!(!folder.exists(), "the emptied folder is kept");
+        assert!(dir.exists(), "the download folder was deleted");
         engine.stop().await;
     }
 }

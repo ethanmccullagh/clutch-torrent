@@ -27,13 +27,31 @@ async function setPaused(paused) {
 $("start-stop").addEventListener("click", () =>
   setPaused(STOPPABLE.includes(selectedTorrent()?.status)),
 );
-$("remove-torrent").addEventListener("click", async () => {
-  const torrent = selectedTorrent();
-  if (!torrent) return;
+let removing = null;
+function removeText() {
+  $("remove-torrent-text").textContent = $("remove-torrent-files").checked
+    ? `${removing.name} will be removed, and its downloaded files deleted for good (not moved to the trash).`
+    : `${removing.name} will be removed from the list. Its downloaded files stay where they are.`;
+}
+$("remove-torrent").addEventListener("click", () => {
+  removing = selectedTorrent();
+  if (!removing) return;
+  $("remove-torrent-files").checked = false;
+  $("remove-torrent-error").textContent = "";
+  removeText();
+  $("remove-torrent-dialog").showModal();
+});
+$("remove-torrent-files").addEventListener("change", removeText);
+$("remove-torrent-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
   try {
-    await invoke("remove_torrent", { id: torrent.id });
+    await invoke("remove_torrent", {
+      id: removing.id,
+      deleteFiles: $("remove-torrent-files").checked,
+    });
+    $("remove-torrent-dialog").close();
   } catch (error) {
-    notify(`Couldn't remove ${torrent.name}: ${error}`);
+    $("remove-torrent-error").textContent = String(error);
   }
   refreshTorrents();
 });

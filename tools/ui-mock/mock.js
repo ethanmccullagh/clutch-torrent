@@ -58,7 +58,9 @@ const commands = {
     if (!window.mockOpened) {
       window.mockOpened = true;
       setTimeout(() => {
-        if (params.has("select")) document.querySelector("#torrent-rows tr")?.click();
+        if (params.has("select") || params.has("remove"))
+          document.querySelector("#torrent-rows tr")?.click();
+        if (params.has("remove")) document.getElementById("remove-torrent").click();
         if (params.has("settings")) document.getElementById("open-settings").click();
         // Once the page shows (opening it selects General first), switch to the tab asked for.
         const view = document.getElementById("settings-view");
@@ -83,6 +85,9 @@ const commands = {
   subcategories: () => ["Dune", "Arrival"],
   set_theme: () => null,
   set_paused: () => null,
+  remove_torrent: ({ id }) => {
+    torrents.splice(torrents.findIndex((t) => t.id === id), 1);
+  },
 };
 
 window.__TAURI__ = {

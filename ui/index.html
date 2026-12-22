@@ -68,7 +68,7 @@
         <button
           id="remove-torrent"
           class="button text icon-only"
-          title="Remove (downloaded files are kept)"
+          title="Remove"
           aria-label="Remove"
           disabled
         >
@@ -749,6 +749,23 @@
       </form>
     </dialog>
 
+    <dialog id="remove-torrent-dialog" aria-labelledby="remove-torrent-title">
+      <form id="remove-torrent-form" method="dialog">
+        <h2 id="remove-torrent-title">Remove torrent?</h2>
+        <p id="remove-torrent-text"></p>
+        <label class="choice"
+          ><input id="remove-torrent-files" type="checkbox" /> Also delete the
+          downloaded files</label
+        >
+        <p id="remove-torrent-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button text" data-close autofocus>
+            Cancel
+          </button>
+          <button type="submit" class="button contained">Remove</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="delete-profile-dialog" aria-labelledby="delete-profile-title">
       <form id="delete-profile-form" method="dialog">
         <h2 id="delete-profile-title">Delete profile?</h2>

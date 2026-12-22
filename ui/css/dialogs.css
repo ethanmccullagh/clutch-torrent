@@ -199,10 +199,44 @@ label.choice {
   color: var(--on-surface);
   cursor: pointer;
 }
-input[type="radio"],
-input[type="checkbox"] {
+/* Without the text-field border, padding and focus ring set on every input. */
+input[type="radio"] {
+  flex: none;
   width: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
   accent-color: var(--primary);
+}
+/* Material 3 checkbox, drawn here: WebKitGTK clips the native check mark. The tick is the
+   ::before, an L of two borders turned 45°. */
+input[type="checkbox"]:not([role="switch"]) {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--on-surface-variant);
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+input[type="checkbox"]:not([role="switch"]):checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[type="checkbox"]:not([role="switch"]):checked::before {
+  content: "";
+  width: 4px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 /* A checkbox drawn as a toggle switch; the thumb is the ::before. */
 /* Material 3 switch: a 52x32 track; the thumb is 16px off (outline), 24px on (on-primary). */
@@ -266,7 +300,7 @@ label.choice + label.choice:has(> [role="switch"]) {
   content: "ON";
 }
 /* Focused: the outline turns primary and 2px (the border plus an inset ring, so nothing moves). */
-input:focus,
+input:not([type="checkbox"], [type="radio"], [type="file"]):focus,
 select:focus {
   outline: none;
   border-color: var(--primary);
@@ -290,10 +324,19 @@ input[type="file"]::file-selector-button {
   background: none;
   border: 1px solid var(--outline);
   border-radius: var(--radius-full);
+  outline: none;
   cursor: pointer;
 }
 input[type="file"]::file-selector-button:hover {
   background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+/* The ring goes round the button, not the whole field. */
+input[type="file"]:focus-visible {
+  outline: none;
+}
+html[data-keyboard] input[type="file"]:focus-visible::file-selector-button {
+  outline: 3px solid var(--secondary);
+  outline-offset: 2px;
 }
 .or {
   margin: 0.75rem 0 0;

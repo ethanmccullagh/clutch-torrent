@@ -28,6 +28,7 @@ The torrent engine: librqbit. In VPN mode its traffic goes through the bridge's 
 - `set_settings`: speed limits change the running session; everything else (peer limit, DHT, download folder) restarts it. It never starts an engine that was stopped or not run yet, only one that failed to start. Values are clamped again for librqbit, as settings.json may have been edited by hand.
 - Categories: `check_folder_name` is the trust boundary (names become folders): nothing that could leave the download folder or that Windows refuses. Categories are unique ignoring case (macOS and Windows folders). `add_torrent` only accepts a category from the saved list.
 - A torrent's category isn't stored: it's its folder relative to the download folder. With a subcategory a multi-file torrent's files go straight into it; with only a category it gets a folder named after the torrent, which isn't a subcategory.
+- `remove_torrent` with `delete_files` deletes the files listed in the torrent and then the folders that leaves empty, the category or subcategory folder included (librqbit's `Session::delete`); never anything else. It deletes for good, not to the trash, and librqbit only logs a file it can't delete, still reporting success.
 - `add_to` fails if the session stops meanwhile: adding to a gone session would overwrite the list the next session saves. `add_torrent` then retries on the new session. Re-adding uses `overwrite`, which rechecks existing files and resumes.
 
 ## Tests

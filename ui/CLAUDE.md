@@ -28,6 +28,7 @@ The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this
 - Torrent entries from `list_torrents` are `TorrentView` in `../src/torrents/commands.rs`, camelCase. `status` is a key of `STATUS_LABELS` in `js/list.js`.
 - Polls use `every` (the next run starts when the previous one ends), never `setInterval`, so calls held up by a connect or engine restart don't pile up.
 - The list is rebuilt every second: keep focus and scroll positions across rebuilds.
+- Focus rings show only after a navigation key, until the next click (`data-keyboard` on `<html>`, `js/core.js`). A new focus style that isn't an `outline` needs its own `html:not([data-keyboard])` rule, like the drop-down's.
 - Drop-downs use `dropdown()`, not `<select>`: the native macOS menu doesn't match the app.
 - Smart Sorting guesses a torrent's kind from its name and files only. Never look it up online: that tells a metadata site what's being downloaded.
 - Category names are checked here for the message, but the backend's `check_folder_name` is the real check.

@@ -13,17 +13,17 @@ The root is the app Clutch (crate `clutch`, a workspace member too):
 - `bridge/`: crate `clutch-bridge`, WireGuard as a local SOCKS5 proxy (library and CLI), used by the app
 - `tools/ui-mock/`: the frontend in a browser with placeholder data
 - `scripts/`: dev scripts; `vendor/rqbit/`: the librqbit fork (submodule)
-- `docs/`: ROADMAP.md (the issue tracker), DEVELOPMENT.md, PACKET_FLOW.md
+- `docs/`: ROADMAP.md (open work), DEVELOPMENT.md, PACKET_FLOW.md
 
 Each folder with code has a CLAUDE.md: its files, then the rules and traps for that code. A module `x.rs` sits beside its folder `x/` (no `mod.rs` files), and `x/CLAUDE.md` covers `x.rs` too: read it before editing `x.rs`.
 
 ## Roadmap
 
-docs/ROADMAP.md is the only issue tracker, and holds open work only: bugs, improvements, planned features and manual checks. Record review findings there, and write a feature's plan there before implementing it. Follow its three rules: add an entry when you find a problem or plan a feature; when it's done, delete the entry and tell me its ID for my commit message; when a feature ships, delete its plan and move any rule it set up into the right CLAUDE.md.
+docs/ROADMAP.md is the list of open work. Follow its rules at the top. When I ask you to work on an item, just start; for a feature, write a short plan under it first and pick sensible defaults (list them in your reply).
 
 ## Working with me
 
-- I make every commit myself. Never commit, and don't ask whether to; when a change is ready, say so and give the roadmap IDs it finishes.
+- Don't commit unless I ask you to, and don't ask whether to. When a change is ready, say so and give the roadmap IDs it finishes; when I ask you to commit, put them in the message.
 - When a dependency or platform can't do what's needed (e.g. a library that can't send DNS or UDP through the proxy), stop and tell me before making systemic changes to work around a small problem: what's missing, the options (newer version, upstream fix, a different library, dropping the feature, a workaround and what it costs to maintain), and which you'd pick. Don't vendor, fork or patch a dependency, or add a layer around one, without asking first.
 
 ## Build

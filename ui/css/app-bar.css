@@ -59,10 +59,15 @@ input:disabled {
 /* Material 3 focus indicator: 3px in secondary, outside the control. */
 .button:focus-visible,
 input[type="checkbox"]:focus-visible,
-input[type="radio"]:focus-visible,
-input[type="file"]:focus-visible {
+input[type="radio"]:focus-visible {
   outline: 3px solid var(--secondary);
   outline-offset: 2px;
+}
+/* After a click, no focus rings until a navigation key (js/core.js): WebKitGTK shows them when a
+   script moves focus, e.g. back to the Remove button as its dialog closes. !important: it must
+   beat every other :focus-visible rule, whatever their specificity. */
+html:not([data-keyboard]) :focus-visible {
+  outline: none !important;
 }
 
 /* ---- Toolbar (torrent actions): the left part of the app bar ---- */
