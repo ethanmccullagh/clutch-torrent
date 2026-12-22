@@ -1,7 +1,7 @@
 use crate::profiles::Profile;
 use crate::torrents::{self, TorrentSettings};
 use crate::AppState;
-use native::DEFAULT_SOCKS_PORT;
+use clutch_bridge::DEFAULT_SOCKS_PORT;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;

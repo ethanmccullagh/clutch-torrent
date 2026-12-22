@@ -1,8 +1,8 @@
-use native::{bind_socks, Bridge, DEFAULT_SOCKS_PORT};
+use clutch_bridge::{bind_socks, Bridge, DEFAULT_SOCKS_PORT};
 
 #[tokio::main]
 async fn main() {
-    // Usage: native [config.conf] [--forward] [--socks-port <port>]
+    // Usage: clutch-bridge [config.conf] [--forward] [--socks-port <port>]
     let mut config_path = "cachy3-CA-1208.conf".to_string();
     let mut port_forwarding = false;
     let mut socks_port = DEFAULT_SOCKS_PORT;

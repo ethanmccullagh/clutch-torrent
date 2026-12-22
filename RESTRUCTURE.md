@@ -40,7 +40,7 @@ rebuild the bridge, and the CLI would pull in Tauri.
 
 Each step ends at a commit point (the user commits). Checks after each: `cargo build`,
 `cargo clippy --workspace --all-targets` (no new warnings), `cargo test` and
-`cargo test -p clutch-bridge` (`-p native` before step 2) with the real tunnel and nothing else
+`cargo test -p clutch-bridge` with the real tunnel and nothing else
 using the key, the mock screenshots for UI-path changes, and `cargo tauri dev` starting.
 
 ### Step 1: the app moves to the root
@@ -62,6 +62,8 @@ CLI now runs with `cargo run -p native`, as plain `cargo run` runs the app.
 5. First check that the Tauri CLI finds `tauri.conf.json` at the root (`cargo tauri info`).
 
 ### Step 2: rename the bridge crate
+
+Done.
 
 `native` becomes `clutch-bridge` (`clutch_bridge::` in code, about 19 paths), its CLI binary
 `clutch-bridge`. Notes and docs follow.

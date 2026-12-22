@@ -53,7 +53,7 @@ impl Engine {
         }
     }
 
-    /// For `native::Bridge::start`'s `forward_to`.
+    /// For `clutch_bridge::Bridge::start`'s `forward_to`.
     pub fn listening(&self) -> tokio::sync::watch::Receiver<Option<u16>> {
         self.listening.subscribe()
     }

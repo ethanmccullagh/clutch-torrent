@@ -1,6 +1,6 @@
-# bridge (crate `native`)
+# bridge (crate `clutch-bridge`)
 
-Userspace WireGuard (boringtun) with an in-process TCP/IP stack (smoltcp), served as a SOCKS5 proxy on 127.0.0.1. No root, no TUN device. A library for the app, and a CLI: `cargo run -- <conf> [--forward] [--socks-port <port>]`.
+Userspace WireGuard (boringtun) with an in-process TCP/IP stack (smoltcp), served as a SOCKS5 proxy on 127.0.0.1. No root, no TUN device. A library for the app, and a CLI: `cargo run -p clutch-bridge -- <conf> [--forward] [--socks-port <port>]`.
 
 ```
 client ──SOCKS5──> socks5.rs ──ProxyMessage──> engine (smoltcp) ──IP──> wireguard.rs (boringtun) ──UDP──> server

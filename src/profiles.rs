@@ -63,7 +63,7 @@ impl Profile {
             ("PrivateKey", &private_key),
             ("PublicKey", &profile.public_key),
         ] {
-            native::config::decode_key(value).map_err(|e| format!("invalid {key}: {e}"))?;
+            clutch_bridge::config::decode_key(value).map_err(|e| format!("invalid {key}: {e}"))?;
         }
         for (key, value) in [("Address", &profile.address), ("DNS", &profile.dns)] {
             let has_ipv4 = value.split(',').any(|e| {

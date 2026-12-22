@@ -394,7 +394,7 @@ pub async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), Stri
 mod tests {
     use super::*;
     use crate::torrents::TorrentSettings;
-    use native::{bind_socks, refuse_connections};
+    use clutch_bridge::{bind_socks, refuse_connections};
 
     #[test]
     fn category_comes_from_the_folder() {

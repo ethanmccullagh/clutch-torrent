@@ -5,7 +5,7 @@ for how a packet travels through the tunnel, [PACKET_FLOW.md](PACKET_FLOW.md); f
 lives and the rules it follows, the `CLAUDE.md` in each folder (start with the root one). Bugs and
 plans are in [ROADMAP.md](ROADMAP.md).
 
-Clutch has two parts: the **bridge** (`bridge/`, crate `native`), a userspace WireGuard client that
+Clutch has two parts: the **bridge** (`bridge/`, crate `clutch-bridge`), a userspace WireGuard client that
 exposes the tunnel as a local SOCKS5 proxy, and the **app** (the repo root, crate `clutch`), a Tauri
 torrent client that sends all its traffic through the bridge. No root, no TUN device, no kernel
 module: traffic is encrypted with [boringtun](https://github.com/cloudflare/boringtun) and routed
@@ -14,7 +14,7 @@ through a [smoltcp](https://github.com/smoltcp-rs/smoltcp) TCP/IP stack running 
 ## Running the bridge on its own
 
 ```sh
-cargo run -p native -- path/to/wireguard.conf   # defaults to cachy3-CA-1208.conf
+cargo run -p clutch-bridge -- path/to/wireguard.conf   # defaults to cachy3-CA-1208.conf
 ```
 
 Then point any client at the SOCKS5 proxy `127.0.0.1:1080` (`--socks-port` changes it).
@@ -22,7 +22,7 @@ Then point any client at the SOCKS5 proxy `127.0.0.1:1080` (`--socks-port` chang
 To accept incoming connections (seeding), pass `--forward`. The bridge asks the VPN server for a port, keeps the mapping alive, forwards incoming TCP to `127.0.0.1:<public port>`, and delivers incoming UDP through the client's SOCKS5 UDP association. Set the client's listen and announced port to the public port it prints:
 
 ```sh
-cargo run -p native -- path/to/wireguard.conf --forward
+cargo run -p clutch-bridge -- path/to/wireguard.conf --forward
 ```
 
 Set `TRACE_PACKETS=1` to print every packet (and routine socket events).
@@ -55,8 +55,8 @@ The app keeps `settings.json` (and `keys.json`, only if chosen) in its config fo
 ## Tests
 
 ```sh
-cargo test           # the app
-cargo test -p native # the bridge
+cargo test                  # the app
+cargo test -p clutch-bridge # the bridge
 ```
 
 Tests read the WireGuard config from `$WG_CONFIG_PATH`, falling back to `cachy3-CA-1208.conf` in the repo root, and need network access. They share one tunnel and run one at a time, because parallel WireGuard sessions with the same key break each other. Don't run them while the app is running, and run the two suites one after the other.

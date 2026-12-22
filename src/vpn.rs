@@ -1,6 +1,6 @@
 use crate::settings::Settings;
 use crate::{blocking, torrents, AppState};
-use native::{refuse_connections, Bridge};
+use clutch_bridge::{refuse_connections, Bridge};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::async_runtime::JoinHandle;
@@ -236,7 +236,7 @@ pub async fn connect(
 /// Until the bridge stops (the mapping's sender goes with it).
 async fn follow_forwarded_port(
     app: tauri::AppHandle,
-    mut mapping: tokio::sync::watch::Receiver<native::port_forward::Forwarding>,
+    mut mapping: tokio::sync::watch::Receiver<clutch_bridge::port_forward::Forwarding>,
 ) {
     loop {
         let port = mapping

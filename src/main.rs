@@ -7,7 +7,7 @@ mod torrents;
 mod uploads;
 mod vpn;
 
-use native::bind_socks;
+use clutch_bridge::bind_socks;
 use settings::Settings;
 use std::path::PathBuf;
 use std::sync::Arc;

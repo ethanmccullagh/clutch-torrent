@@ -10,7 +10,7 @@ tauri-build.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 serde = { workspace = true, features = ["derive"] }
-native = { path = "bridge" }
+clutch-bridge = { path = "bridge" }
 keyring.workspace = true
 rust-ini.workspace = true
 rand.workspace = true
