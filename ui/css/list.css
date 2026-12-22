@@ -103,12 +103,25 @@ tbody tr:focus-visible {
   min-width: 0;
   padding-right: 0.75rem;
 }
+/* Room for "Downloading from 128 peers", so S: … L: … starts at the same place on every row. */
+.torrent-meta > .meta-state:has(+ .meta-swarm) {
+  flex: 0 1 13rem;
+}
 .meta-peers {
-  display: inline-block;
-  width: 9ch;
+  color: color-mix(in srgb, var(--primary) 60%, var(--on-surface-variant));
 }
 .meta-swarm {
-  width: 7rem;
+  width: 8.5rem;
+  font-variant-numeric: tabular-nums;
+}
+/* Muted: the status colour mixed into the line's grey. */
+.meta-seeds {
+  display: inline-block;
+  width: 5ch; /* up to 99999, so L: lines up */
+  color: color-mix(in srgb, var(--success) 60%, var(--on-surface-variant));
+}
+.meta-leeches {
+  color: color-mix(in srgb, var(--error) 60%, var(--on-surface-variant));
 }
 .meta-ratio {
   margin-left: auto; /* right end, under the bar's end */

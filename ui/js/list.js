@@ -91,12 +91,15 @@ function renderTorrents() {
     const sentence = t.status === "error" ? (t.error ? `Error: ${t.error}` : "Error") : STATUS_LABELS[t.status] ?? t.status;
     const status = element("div", `torrent-meta status ${t.status}`);
     const state = element("span", "meta-state");
-    if (lead) state.append(lead, element("span", "meta-peers", `${t.peers} peer${t.peers === 1 ? "" : "s"}`));
+    if (lead) state.append(lead, element("span", "meta-peers", t.peers), ` peer${t.peers === 1 ? "" : "s"}`);
     else state.textContent = sentence;
     if (t.error) state.title = t.error;
     status.append(state);
-    if (["downloading", "seeding", "paused"].includes(t.status))
-      status.append(element("span", "meta-swarm", `S: ${t.seeds ?? "–"} L: ${t.leeches ?? "–"}`));
+    if (["downloading", "seeding", "paused"].includes(t.status)) {
+      const swarm = element("span", "meta-swarm");
+      swarm.append("S: ", element("span", "meta-seeds", t.seeds ?? "–"), " L: ", element("span", "meta-leeches", t.leeches ?? "–"));
+      status.append(swarm);
+    }
     const ratio = element("span", "meta-ratio", `Ratio: ${t.ratio == null ? "–" : t.ratio.toFixed(2)}`);
     ratio.title = `Uploaded ${formatBytes(t.uploaded ?? 0)} ÷ size`;
     status.append(ratio);
