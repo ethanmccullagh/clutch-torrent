@@ -8,3 +8,6 @@ wg-test.conf
 
 # Written by AppImage builds with UPDATE_INFORMATION set
 *.AppImage.zsync
+
+# Profiler dumps
+profile.json.gz
