@@ -14,7 +14,7 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 ## Rules
 
 - VPN mode (settings.json `vpnMode`, on by default; read once at startup, so one run never switches): on, torrents only ever run through the bridge; off, no bridge and no proxy port, and the engine runs directly. Unreadable settings count as on, with nothing running: never fall back to defaults or to `Route::Direct`.
-- Kill switch (VPN mode): the app binds the SOCKS5 port (settings.json, default 1080) once at startup and holds it until exit; `BridgeSlot` hands it between the bridge and `refuse_connections` (`bridge/CLAUDE.md`). Never point anything at a proxy port the app doesn't hold.
+- Kill switch (VPN mode): the app binds the SOCKS5 port (settings.json, default 1080) once at startup as a `ProxyPort` (`bridge/CLAUDE.md`) in `BridgeSlot`, and holds it until exit. Start and stop the bridge only through it. Never point anything at a proxy port the app doesn't hold.
 - `disconnect` stops torrents before the bridge, so trackers can still be told.
 - `keep_connected` reconnects with backoff (2 s doubling to 60 s) after a failed connect or a part of the bridge failing, with the chosen profile; with none chosen it waits. Choosing a profile or port forwarding reconnects at once.
 - Startup takes the bridge lock before `AppState` is managed and before the auto-connect task runs, so the page's first `bridge_status` waits for the result.

@@ -394,7 +394,7 @@ pub async fn remove_torrent(app: tauri::AppHandle, id: usize) -> Result<(), Stri
 mod tests {
     use super::*;
     use crate::torrents::TorrentSettings;
-    use clutch_bridge::{bind_socks, refuse_connections};
+    use clutch_bridge::ProxyPort;
 
     #[test]
     fn category_comes_from_the_folder() {
@@ -425,9 +425,8 @@ mod tests {
     /// Behind a refusing proxy: no tunnel needed.
     #[tokio::test(flavor = "multi_thread")]
     async fn torrent_details_are_filled() {
-        let refuser = bind_socks(0).await.unwrap();
-        let proxy_port = refuser.local_addr().unwrap().port();
-        let _refusing = tokio::spawn(refuse_connections(refuser));
+        let refuser = ProxyPort::bind(0).await.unwrap();
+        let proxy_port = refuser.port();
         let dir = std::env::temp_dir().join("clutch-test-details");
         let _ = std::fs::remove_dir_all(&dir);
         let engine = torrents::Engine::new(dir.clone(), None, TorrentSettings::default());

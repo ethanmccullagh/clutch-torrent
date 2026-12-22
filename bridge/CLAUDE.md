@@ -8,7 +8,7 @@ client ──SOCKS5──> socks5.rs ──ProxyMessage──> engine (smoltcp) 
 
 ## Files (`src/`)
 
-- `lib.rs`: `Bridge::start`/`stop`/`failed`, `bind_socks`, `refuse_connections`
+- `lib.rs`: `ProxyPort` (the kill switch), `Bridge::start`/`stop`/`failed`, `bind_socks`
 - `main.rs`: the CLI
 - `config.rs`: keys, addresses and DNS server from the WireGuard config
 - `wireguard.rs`: the boringtun tunnel: encrypt/decrypt tasks, UDP to the server, timers
@@ -19,8 +19,8 @@ client ──SOCKS5──> socks5.rs ──ProxyMessage──> engine (smoltcp) 
 
 ## Rules
 
-- Kill switch: the caller binds the SOCKS5 listener (`bind_socks`) and keeps it. While the bridge is stopped, `refuse_connections` holds the port, so no other program can take it and receive traffic meant for the VPN. Exactly one of the two accepts on it at a time.
-- `Bridge::start` returns problems a user can fix as errors. A malformed config panics in `config.rs`/`wireguard.rs`, so callers run `start` in a task of their own (the app does, in `vpn::connect`). Dropping a `Bridge` stops everything; `stop` returns once nothing accepts on the listener.
+- Kill switch: `ProxyPort` holds the SOCKS5 port from `bind` until dropped. Whenever no bridge runs on it, it accepts and closes every connection, so clients fail at once and no other program can take the port and receive traffic meant for the VPN. The refuser has finished before a bridge starts, so exactly one accepts at a time. `bind_socks` + `Bridge::start` without it are for the CLI and tests only.
+- `Bridge::start` returns problems a user can fix as errors. A malformed config panics in `config.rs`/`wireguard.rs`; `ProxyPort::start` runs it in its own task so that becomes an error. Dropping a `Bridge` stops everything; `stop` returns once nothing accepts on the listener.
 - `failed` reports a part that stopped by itself. A tunnel that only lost its server isn't failed: nothing gets through until it recovers.
 - DNS only through the tunnel and IPv4 only, on every path (`engine/CLAUDE.md`). socks5.rs resolves with `ProxyMessage::Resolve`.
 - UDP ASSOCIATE: one 127.0.0.1 relay socket and one engine socket per association, ended with the control connection. The first relay sender is the client unless the request declares one; fragments and IPv6 destinations are dropped.

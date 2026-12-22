@@ -293,9 +293,8 @@ fn category_names_are_checked() {
 /// with only a category. Needs no tunnel: the proxy port refuses everything.
 #[tokio::test(flavor = "multi_thread")]
 async fn categories_choose_the_folder() {
-    let refuser = clutch_bridge::bind_socks(0).await.unwrap();
-    let proxy_port = refuser.local_addr().unwrap().port();
-    let _refusing = tokio::spawn(clutch_bridge::refuse_connections(refuser));
+    let refuser = clutch_bridge::ProxyPort::bind(0).await.unwrap();
+    let proxy_port = refuser.port();
     let dir = std::env::temp_dir().join("clutch-test-categories");
     let _ = std::fs::remove_dir_all(&dir);
     let engine = Engine::new(dir.clone(), None, TorrentSettings::default());
@@ -398,9 +397,8 @@ async fn settings_restart_a_failed_engine() {
 /// route, with its torrents. Needs no tunnel: the proxy port refuses everything.
 #[tokio::test(flavor = "multi_thread")]
 async fn settings_apply_to_the_engine() {
-    let refuser = clutch_bridge::bind_socks(0).await.unwrap();
-    let proxy_port = refuser.local_addr().unwrap().port();
-    let _refusing = tokio::spawn(clutch_bridge::refuse_connections(refuser));
+    let refuser = clutch_bridge::ProxyPort::bind(0).await.unwrap();
+    let proxy_port = refuser.port();
     let dir = std::env::temp_dir().join("clutch-test-settings");
     let _ = std::fs::remove_dir_all(&dir);
     let mut settings = TorrentSettings {
@@ -537,9 +535,8 @@ async fn udp_tracker_finds_peers_through_vpn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn udp_tracker_fails_closed_without_vpn() {
     let (_guard, env) = env().await;
-    let refuser = clutch_bridge::bind_socks(0).await.unwrap();
-    let port = refuser.local_addr().unwrap().port();
-    let _refusing = tokio::spawn(clutch_bridge::refuse_connections(refuser));
+    let refuser = clutch_bridge::ProxyPort::bind(0).await.unwrap();
+    let port = refuser.port();
     let (_session, torrent) = udp_only_session(env, "clutch-test-udp-closed", port).await;
     let leaked = wait_for(&torrent, 30, |s| peers_seen(s) > 0).await;
     assert!(
@@ -673,9 +670,8 @@ async fn dht_finds_peers_through_vpn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn dht_fails_closed_without_vpn() {
     let (_guard, env) = env().await;
-    let refuser = clutch_bridge::bind_socks(0).await.unwrap();
-    let port = refuser.local_addr().unwrap().port();
-    let _refusing = tokio::spawn(clutch_bridge::refuse_connections(refuser));
+    let refuser = clutch_bridge::ProxyPort::bind(0).await.unwrap();
+    let port = refuser.port();
     let session = test_session("clutch-test-dht-closed", port, true).await;
     let magnet = AddTorrent::from_url(trackerless_magnet(env));
     let added = tokio::time::timeout(Duration::from_secs(30), add(&session, magnet, true)).await;

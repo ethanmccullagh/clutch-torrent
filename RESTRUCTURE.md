@@ -70,10 +70,31 @@ Done.
 
 ### Step 3: one owner for the proxy port
 
+Done.
+
 The bridge gets a type that owns the SOCKS5 listener from startup to exit and is either refusing
 or running a bridge, never both, so the kill-switch invariant lives in one crate. `BridgeSlot`
 keeps only that type and the retry state. Plan the API before writing it (here), test that the
 port is held and refused across start, stop, failed start and drop, and keep the existing tests.
+
+API, in `bridge/src/lib.rs`:
+
+```rust
+pub struct ProxyPort { listener, state: Refusing(JoinHandle) | Running(Bridge) }
+impl ProxyPort {
+    pub async fn bind(port: u16) -> Result<ProxyPort>   // binds, starts refusing
+    pub fn port(&self) -> u16
+    pub fn bridge(&self) -> Option<&Bridge>; pub fn bridge_mut(&mut self) -> Option<&mut Bridge>
+    pub async fn start(&mut self, conf, forward_to) -> Result<&mut Bridge> // Bridge::start in its own task; refuses again on error
+    pub async fn stop(&mut self)                         // stops the bridge, refuses again
+}
+```
+
+Drop aborts the refuser (a dropped `Bridge` stops itself). `refuse_connections` becomes private;
+`bind_socks` and `Bridge::start` stay public for the CLI and tests, which need no kill switch.
+App: `AppState.socks` becomes `proxy_port: Result<u16, String>`, and `BridgeSlot` holds
+`port: Option<ProxyPort>` (None with VPN mode off or the port unavailable) instead of
+`running`/`refuser`. Tests that want a refusing proxy use `ProxyPort::bind(0)`.
 
 ### Step 4: root clutter
 

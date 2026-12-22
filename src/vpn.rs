@@ -1,17 +1,13 @@
 use crate::settings::Settings;
 use crate::{blocking, torrents, AppState};
-use clutch_bridge::{refuse_connections, Bridge};
+use clutch_bridge::ProxyPort;
 use serde::Serialize;
-use std::sync::Arc;
-use tauri::async_runtime::JoinHandle;
 use tauri::{Manager, State};
-use tokio::net::TcpListener;
 
-/// Exactly one of these accepts on the SOCKS5 listener at a time.
 #[derive(Default)]
 pub struct BridgeSlot {
-    running: Option<Bridge>,
-    refuser: Option<JoinHandle<()>>,
+    /// `None` with VPN mode off or the port unavailable.
+    pub port: Option<ProxyPort>,
     /// Cleared by the next successful connect.
     pub vpn_error: Option<String>,
     retry_at: Option<std::time::Instant>,
@@ -22,12 +18,6 @@ const RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
 const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl BridgeSlot {
-    pub fn refuse(&mut self, socks: &Arc<TcpListener>) {
-        self.refuser = Some(tauri::async_runtime::spawn(refuse_connections(
-            socks.clone(),
-        )));
-    }
-
     pub fn failed(&mut self, error: String) {
         self.vpn_error = Some(error);
         self.retry_wait = (self.retry_wait * 2).clamp(RETRY_FIRST, RETRY_MAX);
@@ -121,13 +111,9 @@ fn connection_state(
     ("online", reason)
 }
 
-fn socks_port(state: &AppState) -> Option<u16> {
-    let listener = state.socks.as_ref().ok()?;
-    Some(listener.local_addr().ok()?.port())
-}
-
 async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> Status {
-    let vpn = match &slot.running {
+    let running = slot.port.as_ref().and_then(|p| p.bridge());
+    let vpn = match running {
         Some(bridge) => Some((bridge.handshake_age().await, bridge.incoming_connections())),
         None => None,
     };
@@ -136,17 +122,18 @@ async fn status(app: &tauri::AppHandle, state: &AppState, slot: &BridgeSlot) -> 
         None => app.state::<torrents::Engine>().uses_dht().then_some(0),
     };
     let (connection, connection_reason) = connection_state(vpn, state.vpn_mode, dht_nodes);
-    let forwarding = slot
-        .running
-        .as_ref()
-        .and_then(|b| Some(b.mapping.as_ref()?.borrow().clone()));
+    let forwarding = running.and_then(|b| Some(b.mapping.as_ref()?.borrow().clone()));
     let mapping = forwarding.as_ref().and_then(|f| f.as_ref().ok());
     let incoming_connections = forwarding.as_ref().and(vpn.map(|(_, incoming)| incoming));
     Status {
-        running: slot.running.is_some(),
-        socks_addr: socks_port(state).map(|port| format!("127.0.0.1:{port}")),
+        running: running.is_some(),
+        socks_addr: state
+            .proxy_port
+            .as_ref()
+            .ok()
+            .map(|port| format!("127.0.0.1:{port}")),
         proxy_error: state
-            .socks
+            .proxy_port
             .as_ref()
             .err()
             .filter(|_| state.vpn_mode)
@@ -173,8 +160,11 @@ pub async fn connect(
     port_forwarding: bool,
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let socks = state.socks.clone()?;
-    if slot.running.is_some() {
+    let proxy_port = state.proxy_port.clone()?;
+    let Some(port) = slot.port.as_mut() else {
+        return Err("no proxy port".into());
+    };
+    if port.bridge().is_some() {
         return Ok(());
     }
     let profile = Settings::load(&state.settings_path)?
@@ -185,21 +175,10 @@ pub async fn connect(
     let keys_path = state.keys_path.clone();
     let p = profile.clone();
     let conf = profile.to_ini(&blocking(move || p.load_key(&keys_path)).await?);
-    if let Some(refuser) = slot.refuser.take() {
-        refuser.abort();
-    }
-    // A malformed config panics in the bridge; in its own task that becomes an error, not a crash.
-    let listener = socks.clone();
     let forward_to = port_forwarding.then(|| app.state::<torrents::Engine>().listening());
-    let started =
-        tauri::async_runtime::spawn(async move { Bridge::start(conf, forward_to, listener).await })
-            .await
-            .map_err(|_| "invalid WireGuard config (setup panicked, see the log)".to_string())
-            .and_then(|r| r.map_err(|e| format!("{e:#}")));
-    match started {
+    match port.start(conf, forward_to).await {
         Ok(bridge) => {
             let mapping = bridge.mapping.clone();
-            slot.running = Some(bridge);
             slot.vpn_error = None;
             slot.reset_retry();
             let settings = Settings::update(&state.settings_path, |s| {
@@ -214,7 +193,7 @@ pub async fn connect(
             // Before the task below, which may restart it on a newer forwarded port.
             let forwarded_port = settings.forwarded_port.filter(|_| port_forwarding);
             let route = torrents::Route::Vpn {
-                proxy_port: socks.local_addr().map_err(|e| e.to_string())?.port(),
+                proxy_port,
                 forwarded_port,
             };
             if let Err(e) = app.state::<torrents::Engine>().run(route).await {
@@ -226,10 +205,7 @@ pub async fn connect(
             }
             Ok(())
         }
-        Err(e) => {
-            slot.refuse(&socks);
-            Err(e)
-        }
+        Err(e) => Err(format!("{e:#}")),
     }
 }
 
@@ -262,12 +238,12 @@ async fn use_forwarded_port(app: &tauri::AppHandle, port: u16) {
             eprintln!("{e}"); // only the next start's port is lost
         }
     }
-    let Some(proxy_port) = socks_port(&state) else {
+    let Ok(proxy_port) = state.proxy_port.clone() else {
         return; // no proxy, so no VPN engine
     };
     // Held until the engine runs: a disconnect stops the engine, and this mustn't start it again.
     let slot = state.bridge.lock().await;
-    if slot.running.is_none() {
+    if slot.port.as_ref().and_then(|p| p.bridge()).is_none() {
         return;
     }
     let route = torrents::Route::Vpn {
@@ -295,7 +271,7 @@ pub async fn choose_vpn_profile(
         s.active_profile = Some(profile_id.clone());
         s.port_forwarding = port_forwarding;
     })?;
-    if state.socks.is_ok() {
+    if state.proxy_port.is_ok() {
         disconnect(&app, &mut slot).await;
         slot.reset_retry();
         if let Err(e) = connect(&app, &mut slot, profile_id, port_forwarding).await {
@@ -306,25 +282,22 @@ pub async fn choose_vpn_profile(
 }
 
 pub async fn disconnect(app: &tauri::AppHandle, slot: &mut BridgeSlot) {
-    let Some(running) = slot.running.take() else {
+    let Some(port) = slot.port.as_mut().filter(|p| p.bridge().is_some()) else {
         return;
     };
     app.state::<torrents::Engine>().stop().await;
-    running.stop().await;
-    if let Ok(socks) = &app.state::<AppState>().socks {
-        slot.refuse(socks);
-    }
+    port.stop().await;
 }
 
 pub async fn keep_connected(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
-    if state.socks.is_err() || state.settings_error.is_some() {
+    if state.proxy_port.is_err() || state.settings_error.is_some() {
         return; // VPN mode off, no proxy port, or unreadable settings: nothing may connect
     }
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let mut slot = state.bridge.lock().await;
-        if let Some(bridge) = slot.running.as_mut() {
+        if let Some(bridge) = slot.port.as_mut().and_then(|p| p.bridge_mut()) {
             let Some(part) = bridge.failed() else {
                 continue;
             };

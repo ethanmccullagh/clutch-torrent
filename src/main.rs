@@ -7,13 +7,12 @@ mod torrents;
 mod uploads;
 mod vpn;
 
-use clutch_bridge::bind_socks;
+use clutch_bridge::ProxyPort;
 use settings::Settings;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::async_runtime::Mutex;
 use tauri::Manager;
-use tokio::net::TcpListener;
 use vpn::BridgeSlot;
 
 struct AppState {
@@ -21,7 +20,8 @@ struct AppState {
     download_dir: PathBuf,
     keys_path: PathBuf,
     /// Held until exit (kill switch). An error with VPN mode off.
-    socks: Result<Arc<TcpListener>, String>,
+    /// The SOCKS5 port held by `BridgeSlot::port`, or why there is none.
+    proxy_port: Result<u16, String>,
     /// This run's mode; the saved one may have changed since.
     vpn_mode: bool,
     /// Nothing runs then: it isn't known whether a VPN was set up.
@@ -89,17 +89,16 @@ fn main() {
                 }
             }
             let socks = if vpn_mode {
-                tauri::async_runtime::block_on(bind_socks(settings.proxy_port))
+                tauri::async_runtime::block_on(ProxyPort::bind(settings.proxy_port))
                     .inspect_err(|e| eprintln!("proxy port unavailable, so no VPN: {e:#}"))
                     .map_err(|e| format!("{e:#}"))
             } else {
                 Err("VPN mode is off: turn it on in the VPN tab, then restart Clutch".into())
             };
+            let proxy_port = socks.as_ref().map(|p| p.port()).map_err(Clone::clone);
             let mut slot = BridgeSlot::default();
             slot.vpn_error = old_config_error;
-            if let Ok(listener) = &socks {
-                slot.refuse(listener);
-            }
+            slot.port = socks.ok();
             // In VPN mode the engine starts once connected (`vpn::connect`).
             let download_dir = app
                 .path()
@@ -130,7 +129,7 @@ fn main() {
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 }
             });
-            let socks_ok = socks.is_ok();
+            let socks_ok = proxy_port.is_ok();
             let bridge = Arc::new(Mutex::new(slot));
             // Locked before AppState is managed, so the page's first bridge_status waits for this.
             let auto_connect = settings
@@ -142,7 +141,7 @@ fn main() {
                 settings_path,
                 download_dir,
                 keys_path,
-                socks,
+                proxy_port,
                 vpn_mode,
                 settings_error,
                 bridge,
