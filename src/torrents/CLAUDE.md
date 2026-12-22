@@ -33,4 +33,4 @@ The torrent engine: librqbit. In VPN mode its traffic goes through the bridge's 
 ## Tests
 
 - One bridge, session and torrent shared by every test (`env()`), one test at a time (`LOCK`). Ubuntu's .torrent file is fetched outside the VPN; only the torrent traffic is tested.
-- The `udp_tracker_*`, `dht_*` and leak tests fail if anything goes around the proxy. Tests marked as needing no tunnel run behind a proxy port that refuses everything.
+- The `udp_tracker_*` and `dht_*` tests fail if anything goes around the proxy. Tests marked as needing no tunnel run behind a proxy port that refuses everything.

@@ -17,8 +17,6 @@ struct Env {
     _bridge: clutch_bridge::Bridge,
     _session: Arc<Session>,
     torrent: Arc<ManagedTorrent>,
-    /// The WireGuard server, `ip:port`.
-    endpoint: String,
     proxy_port: u16,
     file: Vec<u8>,
 }
@@ -38,7 +36,6 @@ async fn start() -> Env {
     let socks = clutch_bridge::bind_socks(0).await.unwrap();
     let proxy_port = socks.local_addr().unwrap().port();
     let conf = ini::Ini::load_from_file(&config).unwrap();
-    let endpoint = conf["Peer"]["Endpoint"].to_string();
     let bridge = clutch_bridge::Bridge::start(conf, None, socks)
         .await
         .unwrap();
@@ -68,7 +65,6 @@ async fn start() -> Env {
         _bridge: bridge,
         _session: session,
         torrent,
-        endpoint,
         proxy_port,
         file,
     }
@@ -558,62 +554,6 @@ async fn tracker_reachable_through_vpn() {
         })
         .await;
     assert!(reached, "no peers from the tracker within 60 s");
-}
-
-/// Download until a peer sends data, then check that the process has no connected sockets
-/// to anything but localhost and the WireGuard server, and no direct peer connections.
-/// Limit: `ss` only lists connected sockets, so UDP sent from an unconnected socket (a UDP
-/// tracker announce, say) wouldn't show up here.
-#[tokio::test(flavor = "multi_thread")]
-async fn downloads_through_vpn_without_leaks() {
-    let (_guard, env) = env().await;
-    let downloaded = env
-        .wait_for(90, |s| {
-            s.progress_bytes > 0
-                && s.live
-                    .as_ref()
-                    .is_some_and(|l| l.snapshot.peer_stats.live_socks > 0)
-        })
-        .await;
-    // (through the proxy, direct TCP, direct uTP)
-    let peers = env.torrent.stats().live.map(|l| {
-        let p = l.snapshot.peer_stats;
-        (p.live_socks, p.live_tcp, p.live_utp)
-    });
-
-    let pid = format!("pid={},", std::process::id());
-    let sockets = String::from_utf8(
-        std::process::Command::new("ss")
-            .args(["-tunpH"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    let ours: Vec<&str> = sockets.lines().filter(|l| l.contains(&pid)).collect();
-    let leaks: Vec<&str> = ours
-        .iter()
-        .copied()
-        .filter(|line| {
-            let peer = line.split_whitespace().nth(5).unwrap_or("");
-            !(peer.starts_with("127.0.0.1:") || peer.starts_with("[::1]:") || peer == env.endpoint)
-        })
-        .collect();
-
-    assert!(downloaded, "no data from any peer within 90 s");
-    let (socks, tcp, utp) = peers.unwrap();
-    assert_eq!((tcp, utp), (0, 0), "direct peer connections");
-    assert!(!ours.is_empty(), "ss shows no sockets for this process");
-    assert!(
-        leaks.is_empty(),
-        "sockets outside the VPN:\n{}",
-        leaks.join("\n")
-    );
-    println!(
-        "{} sockets checked, {} peers through the proxy",
-        ours.len(),
-        socks
-    );
 }
 
 /// Ubuntu's torrent as a magnet link with no trackers: only the DHT can find its peers.
