@@ -26,6 +26,7 @@
     <script src="js/settings.js" defer></script>
     <script src="js/torrent-settings.js" defer></script>
     <script src="js/profiles.js" defer></script>
+    <script src="js/updates.js" defer></script>
     <script src="js/connection.js" defer></script>
   </head>
   <body>
@@ -79,6 +80,10 @@
         </button>
       </div>
       <div class="actions">
+        <!-- Only while there's an update (js/updates.js). -->
+        <button id="open-update" type="button" class="button contained" hidden>
+          Update
+        </button>
         <!-- The list's order, as text with a chevron; the menu is a dropdown() (js/sort.js). -->
         <div class="dropdown">
           <button
@@ -343,6 +348,21 @@
             >
               Browse…
             </button>
+          </div>
+        </fieldset>
+
+        <!-- Only where Clutch can update itself. -->
+        <fieldset id="updates-group" class="group" hidden>
+          <legend>Updates</legend>
+          <label class="choice"
+            ><input id="auto-update-check" type="checkbox" /> Check for updates
+            automatically</label
+          >
+          <div class="field-row update-row">
+            <button id="check-update" type="button" class="button outlined">
+              Check now
+            </button>
+            <span id="update-status" class="hint" role="status"></span>
           </div>
         </fieldset>
       </section>
@@ -795,6 +815,38 @@
         </div>
       </form>
     </dialog>
+
+    <dialog
+      id="update-dialog"
+      aria-labelledby="update-title"
+      aria-describedby="update-text"
+    >
+      <form id="update-form" method="dialog">
+        <h2 id="update-title">Update Clutch?</h2>
+        <p id="update-text"></p>
+        <div
+          id="update-progress"
+          class="progress"
+          role="progressbar"
+          aria-label="Update download"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          hidden
+        >
+          <div class="progress-fill"></div>
+        </div>
+        <p id="update-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="update-later" type="button" class="button text" data-close>
+            Later
+          </button>
+          <button id="install-update" type="submit" class="button contained">
+            Update and restart
+          </button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="delete-profile-dialog" aria-labelledby="delete-profile-title">
       <form id="delete-profile-form" method="dialog">
         <h2 id="delete-profile-title">Delete profile?</h2>

@@ -31,5 +31,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU1RjMyMTNDOEI0RDZFREEKUldUYWJrMkxQQ0h6VlpJYm9HTU83R0Z3NGZaQldPSTFyYTVRWWl2Q1daUG5LRlpwMlJLRVZEUG4K",
+      "endpoints": [
+        "https://github.com/ethanmccullagh/clutch-torrent/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }

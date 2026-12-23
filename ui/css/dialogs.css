@@ -379,3 +379,16 @@ html[data-keyboard] input[type="file"]:focus-visible::file-selector-button {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* ---- Updates ---- */
+.update-row {
+  align-items: center;
+  margin-top: 0.75rem;
+}
+.update-row .hint {
+  margin: 0;
+}
+#update-progress {
+  --fill: var(--primary);
+  margin-top: 1rem;
+}

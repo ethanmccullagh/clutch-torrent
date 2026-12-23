@@ -62,6 +62,12 @@ The macOS build is signed with a Developer ID Application certificate and notari
 | `APPLE_PASSWORD` | an app-specific password for that account, not its normal password |
 | `APPLE_TEAM_ID` | the developer team's ID |
 
+### Updates
+
+Clutch on macOS updates itself: it reads `latest.json` from the latest GitHub release, and installs the `.app.tar.gz` it points to if the signature matches the `pubkey` in `tauri.conf.json`. The release workflow makes both. Pre-releases aren't offered, and Clutch 0.5.0 and older can't update themselves.
+
+The signature needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`, the private half of that `pubkey` (it has no password). It is separate from Apple's certificate. A tagged release fails without it; a manual run only skips the update package. Keep a copy outside GitHub, which never shows a secret again: without it, installed copies can't be updated any more, only replaced by hand.
+
 ## Tests
 
 ```sh
