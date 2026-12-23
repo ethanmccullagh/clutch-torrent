@@ -24,7 +24,10 @@ Roughly in priority order.
 - **F4** Filter and search the torrent list.
 - **F5** Open `magnet:` links and `.torrent` files from the OS, and drag and drop onto the window.
 - **F6** System tray: close to tray, start on login.
-- **F7** Auto-update and code-signed builds.
+- **F7** Auto-update and code-signed builds, for Windows and Linux (macOS has both).
+  - What the user sees: the same Update button and Updates settings as on macOS (`src/updates.rs`, `ui/js/updates.js`).
+  - What changes: `SUPPORTED` in `src/updates.rs`, update packages for each platform and their `latest.json` entries in `release.yml`, a Windows certificate. On Windows the installer closes the app itself, so stop the torrents in the updater's `on_before_exit`.
+  - Tests: update an installed copy of the previous release on each platform.
 - **F8** Notify when a download finishes.
 - **F9** Download folder per torrent in the Add dialog.
 - **F10** WireGuard endpoints given as hostnames (refused at import now).
@@ -45,5 +48,6 @@ To try in the running app; delete each once it passes.
 - Remove: Cancel and Escape keep the torrent; unchecked keeps the files; checked deletes them but leaves other files in the folder.
 - Categories: add, reject bad and duplicate names, remove; the Add dialog's category and subcategory pick the right folder on disk.
 - Multi-select and sort: Ctrl+click, Shift+click, Shift+Up/Down and Ctrl+A select (Up/Down alone move the selection, Ctrl+Up/Down then Ctrl+Space add one); Start/Stop and Remove act on all of them; each sort order (speeds reorder live); the sort is remembered after a restart.
+- Update on a Mac, from the first release with updates to the next one: the Update button appears, the download shows progress, Clutch restarts as the new version, the VPN reconnects on the same proxy port and torrents resume. Also with the VPN disconnected: checking says so and nothing goes out.
 - Torrent list and details panel: narrow and wide windows, light and dark themes, keyboard selection, collapse remembered after restart.
 - Details panel height: drag the handle on its top edge (and Up/Down when it's focused); resize the window smaller and larger: the header and tabs never scroll away, the list keeps some room, and the height comes back after a restart.

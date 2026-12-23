@@ -26,6 +26,7 @@ pub struct Settings {
     pub forwarded_port: Option<u16>,
     /// "light" or "dark".
     pub theme: String,
+    pub check_for_updates: bool,
     #[serde(flatten)]
     pub torrents: TorrentSettings,
 }
@@ -41,6 +42,7 @@ impl Default for Settings {
             config_path: String::new(),
             forwarded_port: None,
             theme: "dark".into(),
+            check_for_updates: true,
             torrents: TorrentSettings::default(),
         }
     }
@@ -235,6 +237,7 @@ mod tests {
         assert!(settings.profiles.is_empty());
         assert_eq!(settings.active_profile, None);
         assert!(settings.port_forwarding);
+        assert!(settings.check_for_updates);
         assert_eq!(settings.forwarded_port, None);
         assert_eq!(settings.torrents, TorrentSettings::default());
 

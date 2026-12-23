@@ -9,6 +9,7 @@ tauri-build.workspace = true
 [dependencies]
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
+tauri-plugin-updater.workspace = true
 serde = { workspace = true, features = ["derive"] }
 clutch-bridge = { path = "bridge" }
 keyring.workspace = true
@@ -21,7 +22,8 @@ serde_json.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
 
 [workspace]
 members = ["bridge"]
@@ -47,6 +49,7 @@ smoltcp = "0.11"
 tauri = "2"
 tauri-build = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2.14"
 tokio = "1"
 tracing-subscriber = "0.3.23"
 

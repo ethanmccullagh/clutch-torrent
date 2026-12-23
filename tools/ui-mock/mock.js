@@ -93,6 +93,16 @@ const commands = {
   },
   subcategories: () => ["Dune", "Arrival"],
   set_theme: () => null,
+  update_settings: () => ({ supported: !params.has("noupdates"), version: "0.5.0", checkForUpdates: true }),
+  set_check_for_updates: () => null,
+  check_for_update: () => (params.has("update") ? "0.6.0" : null),
+  install_update: async ({ progress }) => {
+    for (let percent = 0; percent <= 100; percent += 5) {
+      progress.onmessage(percent);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    throw "there is nothing to restart in the mockup";
+  },
   set_paused: () => null,
   remove_torrent: ({ ids }) => {
     for (const id of ids) torrents.splice(torrents.findIndex((t) => t.id === id), 1);
@@ -101,6 +111,7 @@ const commands = {
 
 window.__TAURI__ = {
   core: {
+    Channel: class {},
     invoke: async (command, args) => {
       if (!commands[command]) throw `${command} isn't available in the mockup`;
       return commands[command](args ?? {});

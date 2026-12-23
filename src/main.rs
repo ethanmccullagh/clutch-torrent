@@ -4,6 +4,7 @@
 mod profiles;
 mod settings;
 mod torrents;
+mod updates;
 mod uploads;
 mod vpn;
 
@@ -53,6 +54,8 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Found::default())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let keys_path = settings_path.with_file_name("keys.json");
@@ -169,6 +172,10 @@ fn main() {
             settings::set_vpn_mode,
             settings::set_torrent_settings,
             settings::pick_download_folder,
+            updates::update_settings,
+            updates::set_check_for_updates,
+            updates::check_for_update,
+            updates::install_update,
             profiles::import_profile,
             profiles::delete_profile,
             torrents::commands::add_torrent,
