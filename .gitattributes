@@ -1,0 +1,2 @@
+# Windows checkouts would turn them into CRLF, which sh rejects (scripts/build.sh runs in CI there).
+*.sh text eol=lf

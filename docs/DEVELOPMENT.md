@@ -34,7 +34,7 @@ The frontend in `ui/` is plain HTML, JS and CSS: there is no npm build step.
 ```sh
 cargo tauri dev                                   # run it (needs tauri-cli: cargo install tauri-cli)
 cargo build                                       # build only
-NO_STRIP=true cargo tauri build --bundles appimage # AppImage (NO_STRIP: linuxdeploy's strip fails on Arch libraries)
+NO_STRIP=true scripts/build.sh --bundles appimage  # AppImage (NO_STRIP: linuxdeploy's strip fails on Arch libraries)
 scripts/ui-mock.sh                                # the UI in a browser with placeholder data, no backend
 ```
 
@@ -68,7 +68,7 @@ Clutch on macOS updates itself: it reads `latest.json` from the latest GitHub re
 
 The signature needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`, the private half of that `pubkey` (it has no password). It is separate from Apple's certificate. A tagged release fails without it; a manual run only skips the update package. Keep a copy outside GitHub, which never shows a secret again: without it, installed copies can't be updated any more, only replaced by hand.
 
-A tagged build takes its version from the tag. Local and manual builds take it from `version` in `tauri.conf.json`: set that to the new version when you release, or they show an old one and offer an "update" to a release they already contain.
+Versions come from git tags: a tagged build uses its tag, and `scripts/build.sh` (local builds and manual runs) the most recent one. Build with it rather than `cargo tauri build`, which leaves the placeholder 0.0.0 from `tauri.conf.json`, so that Clutch would offer an "update" to any release.
 
 ## Tests
 

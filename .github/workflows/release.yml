@@ -95,6 +95,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # with the tags: scripts/build.sh takes the version from them
 
       # .gitmodules uses an SSH URL, which needs a key; the fork is public, so fetch over HTTPS.
       - name: Check out vendor/rqbit
@@ -120,9 +122,7 @@ jobs:
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
-      # On a tag, the version comes from the tag (v0.2.0 -> 0.2.0), overriding tauri.conf.json,
-      # so the file names and the app's version match the release. Manual runs use
-      # tauri.conf.json's version.
+      # The version comes from the tag, or on a manual run from the most recent one.
       - name: Build
         env:
           APPLE_CERTIFICATE: ${{ matrix.name == 'macos' && secrets.APPLE_CERTIFICATE || '' }}
@@ -145,11 +145,8 @@ jobs:
           if [[ "${{ steps.signing.outputs.updates }}" == true ]]; then
             config+=(--config '{"bundle": {"createUpdaterArtifacts": true}}')
           fi
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            config+=(--config "{\"version\": \"${GITHUB_REF_NAME#v}\"}")
-          fi
           # The odd expansion: macOS's old bash calls an empty array unset.
-          cargo tauri build ${{ matrix.args }} ${config[@]+"${config[@]}"}
+          scripts/build.sh ${{ matrix.args }} ${config[@]+"${config[@]}"}
 
       # Tauri ignores a failed staple, and without the ticket a first launch offline is blocked.
       - name: Check the macOS signature
