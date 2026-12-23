@@ -10,12 +10,18 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Build only macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.macos_only }}
     strategy:
       fail-fast: false # one platform failing shouldn't hide whether the others build
       matrix:
@@ -39,7 +45,8 @@ jobs:
               target/release/bundle/nsis/*.exe
               target/release/bundle/msi/*.msi
           # One .dmg for Apple Silicon and Intel Macs.
-          - name: macos
+          - &macos
+            name: macos
             runner: macos-latest
             args: --bundles dmg --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -48,7 +55,7 @@ jobs:
     defaults:
       run:
         shell: bash # Git Bash on Windows
-    steps:
+    steps: &build-steps
       # First, so a missing secret fails in seconds and not after the whole build.
       - name: Check the signing secrets
         id: signing
@@ -138,6 +145,19 @@ jobs:
           name: clutch-${{ matrix.name }}
           path: ${{ matrix.output }}
           if-no-files-found: error
+
+  # The same macOS build on its own: a job's `if` can't pick entries from a matrix.
+  build-macos:
+    if: ${{ inputs.macos_only }}
+    strategy:
+      matrix:
+        include:
+          - *macos
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
 
   # One job publishes everything, so the release appears only once every platform has built.
   release:

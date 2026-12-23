@@ -50,7 +50,7 @@ The app keeps `settings.json` (and `keys.json`, only if chosen) in its config fo
 
 ## Releases
 
-`.github/workflows/release.yml` builds on GitHub: a Linux AppImage, Windows installers (NSIS `.exe` for the current user, `.msi` for all users) and a universal macOS `.dmg` (Apple Silicon and Intel). Pushing a tag like `v0.1.0` publishes all three as one GitHub Release once every platform has built; a manual run (Actions → Release → Run workflow) keeps them as downloadable artifacts. The Windows installers are unsigned, so Windows warns on first launch. CI only builds: the tests need a private WireGuard config.
+`.github/workflows/release.yml` builds on GitHub: a Linux AppImage, Windows installers (NSIS `.exe` for the current user, `.msi` for all users) and a universal macOS `.dmg` (Apple Silicon and Intel). Pushing a tag like `v0.1.0` publishes all three as one GitHub Release once every platform has built; a manual run (Actions → Release → Run workflow) keeps them as downloadable artifacts, and its **Build only macOS** box skips the other two. The Windows installers are unsigned, so Windows warns on first launch. CI only builds: the tests need a private WireGuard config.
 
 The macOS build is signed with a Developer ID Application certificate and notarized by Apple when these repository secrets are set (Settings → Secrets and variables → Actions). With none of them it is unsigned; with only some, it fails and names the missing ones.
 
