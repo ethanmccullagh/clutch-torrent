@@ -22,7 +22,7 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 - settings.json: `Settings::load` errors on an unreadable file, never defaults (no profiles means the real IP, and the next save would overwrite it). Change it only with `Settings::update`, which serialises load, change and save. Every saved file uses `write_atomically` (mode 0600, no half files).
 - Private keys: the OS keyring (service `clutch`, account = profile id), or `keys.json` if the user chooses it when no keyring runs. Keyring calls can block on an unlock prompt: run them with `blocking`. Delete the key before the profile, so no key is left without one.
 - Updates: in VPN mode the check and the download go through the proxy port like everything else, never around it. An update must be signed with the private half of `tauri.conf.json`'s `pubkey` (docs/DEVELOPMENT.md): changing that key strands every installed copy.
-- The app's version is `app.package_info().version`, not `CARGO_PKG_VERSION`: releases set it from the tag.
+- The app's version is `app.package_info().version`, not `CARGO_PKG_VERSION`: `scripts/build.sh` sets it from the git tag.
 - The window is built in `main` so the saved theme is set (`__CLUTCH_THEME__`) before any page script runs.
 - librqbit counts uploads only while a torrent is live, from 0 after a pause or restart: totals are kept by info hash in `uploads.json`. Only `uploads::track` (one task, every second, not the page: its timers slow down while hidden) records them. A torrent stopped at the ratio limit is stopped once; started again by the user, it keeps seeding until the limit changes.
 
