@@ -16,6 +16,7 @@ The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this
 - `js/settings.js`: the settings page, tabs, theme, proxy port, VPN mode
 - `js/torrent-settings.js`: the Torrents and Categories tabs, the Add dialog
 - `js/profiles.js`: WireGuard profiles (VPN tab)
+- `js/updates.js`: the Update button and dialog, the Updates settings, the automatic check
 - `js/connection.js`: the status bar, `every`, and startup (runs last)
 - `css/`: one stylesheet per part, in the order `index.html` loads them; `css/theme.css` holds the colour roles and shapes
 - `theme/material-theme.json`: the Material Theme Builder export `css/theme.css` was copied from
