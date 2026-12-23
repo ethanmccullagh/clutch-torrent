@@ -50,7 +50,17 @@ The app keeps `settings.json` (and `keys.json`, only if chosen) in its config fo
 
 ## Releases
 
-`.github/workflows/release.yml` builds on GitHub: a Linux AppImage, Windows installers (NSIS `.exe` for the current user, `.msi` for all users) and a universal macOS `.dmg` (Apple Silicon and Intel). Pushing a tag like `v0.1.0` publishes all three as one GitHub Release once every platform has built; a manual run (Actions → Release → Run workflow) keeps them as downloadable artifacts. The builds are unsigned, so macOS and Windows warn on first launch. CI only builds: the tests need a private WireGuard config.
+`.github/workflows/release.yml` builds on GitHub: a Linux AppImage, Windows installers (NSIS `.exe` for the current user, `.msi` for all users) and a universal macOS `.dmg` (Apple Silicon and Intel). Pushing a tag like `v0.1.0` publishes all three as one GitHub Release once every platform has built; a manual run (Actions → Release → Run workflow) keeps them as downloadable artifacts. The Windows installers are unsigned, so Windows warns on first launch. CI only builds: the tests need a private WireGuard config.
+
+The macOS build is signed with a Developer ID Application certificate and notarized by Apple when these repository secrets are set (Settings → Secrets and variables → Actions). With none of them it is unsigned; with only some, it fails and names the missing ones.
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERTIFICATE` | the certificate and its private key, exported as a `.p12` and base64-encoded |
+| `APPLE_CERTIFICATE_PASSWORD` | the password of the `.p12` |
+| `APPLE_ID` | the Apple developer account's email |
+| `APPLE_PASSWORD` | an app-specific password for that account, not its normal password |
+| `APPLE_TEAM_ID` | the developer team's ID |
 
 ## Tests
 

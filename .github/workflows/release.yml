@@ -2,7 +2,8 @@
 # A tag like v0.1.0 also publishes them as a GitHub Release; a manual run (Actions tab,
 # "Run workflow") only keeps them as downloadable artifacts.
 # Build only: the tests need the private WireGuard config and the real tunnel (see CLAUDE.md).
-# Unsigned: macOS Gatekeeper and Windows SmartScreen warn on first launch (see README.md).
+# macOS is signed and notarized when the APPLE_* secrets are set (see docs/DEVELOPMENT.md).
+# Windows is unsigned: SmartScreen warns on first launch (see README.md).
 name: Release
 
 on:
@@ -48,6 +49,30 @@ jobs:
       run:
         shell: bash # Git Bash on Windows
     steps:
+      # First, so a missing secret fails in seconds and not after the whole build.
+      - name: Check the signing secrets
+        id: signing
+        if: matrix.name == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
+          done
+          if [[ ${#missing[@]} == 0 ]]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [[ ${#missing[@]} == 5 ]]; then
+            echo "::warning::No APPLE_* secrets are set, so the macOS app will be unsigned."
+          else
+            echo "::error::Can't sign the macOS app. Missing secrets: ${missing[*]}"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       # .gitmodules uses an SSH URL, which needs a key; the fork is public, so fetch over HTTPS.
@@ -78,8 +103,18 @@ jobs:
       # so the file names and the app's version match the release. Manual runs use
       # tauri.conf.json's version.
       - name: Build
+        env:
+          APPLE_CERTIFICATE: ${{ matrix.name == 'macos' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.name == 'macos' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.name == 'macos' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ matrix.name == 'macos' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.name == 'macos' && secrets.APPLE_TEAM_ID || '' }}
         # On Linux, linuxdeploy embeds this in the AppImage and writes the .zsync it points to.
         run: |
+          # Tauri takes an empty APPLE_CERTIFICATE for a real one and fails to import it.
+          if [[ "${{ steps.signing.outputs.signed }}" != true ]]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           if [[ "${{ matrix.name }}" == linux ]]; then
             export UPDATE_INFORMATION="gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|Clutch_*_amd64.AppImage.zsync"
           fi
@@ -88,6 +123,15 @@ jobs:
           else
             cargo tauri build ${{ matrix.args }}
           fi
+
+      # Tauri ignores a failed staple, and without the ticket a first launch offline is blocked.
+      - name: Check the macOS signature
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" ${{ matrix.output }}
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/dmg/Clutch.app"
+          xcrun stapler validate "$RUNNER_TEMP/dmg/Clutch.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
 
       - uses: actions/upload-artifact@v4
         with:
