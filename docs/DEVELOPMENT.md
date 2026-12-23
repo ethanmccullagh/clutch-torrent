@@ -68,6 +68,8 @@ Clutch on macOS updates itself: it reads `latest.json` from the latest GitHub re
 
 The signature needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`, the private half of that `pubkey` (it has no password). It is separate from Apple's certificate. A tagged release fails without it; a manual run only skips the update package. Keep a copy outside GitHub, which never shows a secret again: without it, installed copies can't be updated any more, only replaced by hand.
 
+A tagged build takes its version from the tag. Local and manual builds take it from `version` in `tauri.conf.json`: set that to the new version when you release, or they show an old one and offer an "update" to a release they already contain.
+
 ## Tests
 
 ```sh
