@@ -19,7 +19,11 @@ Each folder with code has a CLAUDE.md: its files, then the rules and traps for t
 
 ## Roadmap
 
-docs/ROADMAP.md is the list of open work. Follow its rules at the top. When I ask you to work on an item, just start; for a feature, write a short plan under it first and pick sensible defaults (list them in your reply).
+docs/ROADMAP.md is my list of open work, to remember where the project stands: one line per item, no plans.
+- Don't check it before starting a task. When I name an item's ID, read that item; otherwise leave it out.
+- Found a bug or a worthwhile cleanup while working? Add a line, with the next ID its top gives.
+- When an item is done, delete its line in the same change.
+- When I ask you to work on something, just start, picking sensible defaults (list them in your reply).
 
 ## Working with me
 

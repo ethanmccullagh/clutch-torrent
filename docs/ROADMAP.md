@@ -2,25 +2,26 @@
 
 Open work only; git keeps what's done.
 
-- Found a problem or an idea? Add a line with the next ID: B8, C6, F18 (B bug, C cleanup, F feature).
+- Found a problem or an idea? Add a line with the next ID: B8, C6, F20 (B bug, C cleanup, F feature).
 - Done? Delete its line and say its ID, for the commit message.
 
 ## Bugs
 
-- **B6** Does Start work on a torrent in the error state? The code says yes; try it by hand.
+None known.
 
 ## Cleanup
 
 - **C1** Bridge: a UDP ASSOCIATE resolves hostnames inside its relay loop (`socks5.rs`), so one slow DNS lookup stalls every datagram of that association. Resolve in a separate task.
 - **C3** Bridge: `wireguard.rs` prints "wrong endpoint" for every stray packet. Print it only with `TRACE_PACKETS`.
 - **C4** App: `keep_connected` polls every second for a failed bridge part. `Bridge::wait` could make it event-driven.
-- **C5** Bridge: the engine→tunnel channel is unbounded, so memory grows if UDP sends stall. A bounded channel would drop packets instead.
+- **C5** Bridge: the engine→tunnel channel is unbounded, so memory grows if UDP sends stall. A bounded channel would drop packets when full, since smoltcp can't wait for room; update the rule in `bridge/src/engine/CLAUDE.md`.
 
 ## Features
 
 Roughly in priority order.
 
-- **F3** Torrent details: choose which files to download, file priority, a peer list.
+- **F3** Torrent details: choose which files to download.
+- **F19** Torrent details: a peer list (it shows only counts now).
 - **F4** Filter and search the torrent list.
 - **F5** Open `magnet:` links and `.torrent` files from the OS, and drag and drop onto the window.
 - **F6** System tray: close to tray, start on login.
@@ -35,12 +36,12 @@ Roughly in priority order.
 - **F12** Speed schedule: other limits at set times.
 - **F13** IPv6 through the tunnel (smoltcp panics sending from IPv6, so it needs care).
 
-When working on a feature, write a short plan under it here first (what the user sees, what changes, tests), then build it.
-
 ## Manual checks
 
 To try in the running app; delete each once it passes.
 
+- Start a torrent in the error state: it rechecks its files and resumes.
+- Torrent icons: video, audio, disc image, book and other each show theirs; a magnet still fetching metadata shows the generic one.
 - VPN mode: turn it off and restart ("VPN: Off"), then on and restart (it connects).
 - Switch profile while a torrent runs: it pauses, then resumes. Delete the profile in use: torrents stay off. Cut the network: "Connecting…", then it reconnects.
 - Add a magnet, then change Maximum peers while it loads: it still appears.
