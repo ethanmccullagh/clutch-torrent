@@ -165,8 +165,7 @@ function renderTorrents() {
     ratio.title = `Uploaded ${formatBytes(t.uploaded ?? 0)} ÷ size`;
     status.append(ratio);
 
-    // shortcut: one generic file icon for every torrent; pick by file type once the list has it.
-    const fileIcon = icon("M6 2c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z");
+    const fileIcon = icon(FILE_ICONS[fileKind(t.largestFile)]);
     fileIcon.classList.add("torrent-icon");
     const top = element("div", "torrent-top");
     top.append(name, element("div", "torrent-amount", amount));

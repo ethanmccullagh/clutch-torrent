@@ -92,6 +92,7 @@ pub async fn preview_torrent(
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TorrentView {
     id: usize,
     name: String,
@@ -110,6 +111,8 @@ pub struct TorrentView {
     /// All time (see `uploads`).
     uploaded: u64,
     ratio: Option<f64>,
+    /// Its extension picks the list's icon; `None` until the metadata is known.
+    largest_file: Option<String>,
 }
 
 async fn session(app: &tauri::AppHandle) -> Result<Arc<librqbit::Session>, String> {
@@ -165,6 +168,13 @@ pub async fn list_torrents(
                     leeches: trackers.iter().filter_map(|t| t.leechers).max(),
                     uploaded,
                     ratio: uploads::ratio(uploaded, stats.total_bytes),
+                    largest_file: t
+                        .with_metadata(|m| {
+                            let f = m.file_infos.iter().max_by_key(|f| f.len)?;
+                            Some(f.relative_filename.to_string_lossy().into_owned())
+                        })
+                        .ok()
+                        .flatten(),
                 }
             })
             .collect()

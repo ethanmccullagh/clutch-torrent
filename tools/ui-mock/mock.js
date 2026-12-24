@@ -10,11 +10,11 @@ const MB = 2 ** 20;
 const torrents = params.has("empty")
   ? []
   : [
-      { id: 1, name: "ubuntu-24.04-desktop-amd64.iso", size: 3.12 * GB, progress: 0.7057, status: "downloading", error: null, down: 10.26 * MB, up: 48 * 1024, peers: 56, connectedSeeds: 40, seeds: 310, leeches: 24, uploaded: 120 * MB, ratio: 0.04 },
-      { id: 2, name: "caltech-cs124-operating-systems", size: 808 * MB, progress: 0.2561, status: "downloading", error: null, down: 1047000, up: 0, peers: 256, connectedSeeds: 128, seeds: 9999, leeches: 9999, uploaded: 0, ratio: 0 },
+      { id: 1, name: "ubuntu-24.04-desktop-amd64.iso", size: 3.12 * GB, progress: 0.7057, status: "downloading", error: null, down: 10.26 * MB, up: 48 * 1024, peers: 56, connectedSeeds: 40, seeds: 310, leeches: 24, uploaded: 120 * MB, ratio: 0.04, largestFile: "ubuntu-24.04-desktop-amd64.iso" },
+      { id: 2, name: "caltech-cs124-operating-systems", size: 808 * MB, progress: 0.2561, status: "downloading", error: null, down: 1047000, up: 0, peers: 256, connectedSeeds: 128, seeds: 9999, leeches: 9999, uploaded: 0, ratio: 0, largestFile: "lectures/os-intro.pdf" },
       { id: 3, name: "dnscensus2013-a-very-long-torrent-name-that-should-be-cut-off-with-an-ellipsis", size: 15.64 * GB, progress: 0.0783, status: "paused", error: null, down: 0, up: 0, peers: 0, connectedSeeds: 0, seeds: null, leeches: null, uploaded: 0, ratio: 0 },
-      { id: 4, name: "Big_Buck_Bunny_1080p", size: 2.1 * GB, progress: 0.42, status: "checking", error: null, down: 0, up: 0, peers: 0, seeds: 12, leeches: 2, uploaded: 0, ratio: 0 },
-      { id: 5, name: "The_Road_To_Greatness", size: 13.8 * MB, progress: 1, status: "seeding", error: null, down: 0, up: 2048, peers: 1, connectedSeeds: 0, seeds: 2, leeches: 1, uploaded: 6 * MB, ratio: 0.43 },
+      { id: 4, name: "Big_Buck_Bunny_1080p", size: 2.1 * GB, progress: 0.42, status: "checking", error: null, down: 0, up: 0, peers: 0, seeds: 12, leeches: 2, uploaded: 0, ratio: 0, largestFile: "Big_Buck_Bunny_1080p.mkv" },
+      { id: 5, name: "The_Road_To_Greatness", size: 13.8 * MB, progress: 1, status: "seeding", error: null, down: 0, up: 2048, peers: 1, connectedSeeds: 0, seeds: 2, leeches: 1, uploaded: 6 * MB, ratio: 0.43, largestFile: "01 Intro.flac" },
       { id: 6, name: "broken-torrent", size: 700 * MB, progress: 0.4, status: "error", error: "No space left on device while writing piece 1234 to disk", down: 0, up: 0, peers: 0, seeds: null, leeches: null, uploaded: 0, ratio: 0 },
     ];
 

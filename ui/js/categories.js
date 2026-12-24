@@ -81,11 +81,21 @@ async function showPreview(torrent) {
 // indented below; folders before files.
 const FILE_ICONS = {
   video: "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z",
+  audio: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
+  disc: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z",
+  book: "M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z",
   text: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
   other: "M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z",
 };
 const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|ts|flv)$/i;
+const AUDIO = /\.(flac|mp3|m4a|aac|ogg|opus|wav|alac|ape|wv)$/i;
+const DISC = /\.(iso|img|dmg|nrg|mdf)$/i;
+const BOOK = /\.(epub|mobi|azw3?|pdf|djvu|fb2|cbz|cbr)$/i;
 const TEXT = /\.(txt|nfo|md|log|srt|sub|ass|ssa|vtt)$/i;
+const FILE_KINDS = { video: VIDEO, audio: AUDIO, disc: DISC, book: BOOK, text: TEXT };
+// A key of FILE_ICONS.
+const fileKind = (name) => Object.keys(FILE_KINDS).find((k) => FILE_KINDS[k].test(name ?? "")) ?? "other";
+console.assert(fileKind("a/b.ISO") === "disc" && fileKind("x.epub") === "book" && fileKind(null) === "other");
 
 function fileTree(files) {
   const root = { folders: new Map(), files: [] };
@@ -112,8 +122,7 @@ function fileTree(files) {
       add(folder, depth + 1);
     }
     for (const f of node.files) {
-      const kind = VIDEO.test(f.base) ? "video" : TEXT.test(f.base) ? "text" : "other";
-      row(FILE_ICONS[kind], f.base, depth, `${f.name} (${formatBytes(f.size)})`);
+      row(FILE_ICONS[fileKind(f.base)], f.base, depth, `${f.name} (${formatBytes(f.size)})`);
     }
   };
   add(root, 0);
@@ -167,7 +176,6 @@ function suggestSubcategory() {
 // names follow conventions: S01E02 or "Season 1" for shows, a year for movies, the repacker for
 // games. Anything else (an ISO, software, books) is misc.
 const EPISODE = /\b(S\d{1,2}E\d{1,3}|\d{1,2}x\d{2}|E\d{2,3})\b/i;
-const AUDIO = /\.(flac|mp3|m4a|aac|ogg|opus|wav|alac|ape|wv)$/i;
 function mediaKind(name, files) {
   const words = name.replace(/[._]+/g, " ");
   const known = files ?? [];

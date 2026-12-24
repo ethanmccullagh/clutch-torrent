@@ -12,7 +12,7 @@ The app's page: plain HTML, JS and CSS, no npm and no bundler. Tauri serves this
 - `js/details.js`: the details panel, and the shared `element`, `icon` and `dropdown` helpers
 - `js/sort.js`: the sort menu in the app bar
 - `js/dialogs.js`: the snackbar, dialog close buttons
-- `js/categories.js`: the Add flow's category dialog, file preview, Smart Sorting
+- `js/categories.js`: the Add flow's category dialog, file preview, Smart Sorting, `fileKind` and `FILE_ICONS` (also the list's icons, from `largestFile`)
 - `js/settings.js`: the settings page, tabs, theme, proxy port, VPN mode
 - `js/torrent-settings.js`: the Torrents and Categories tabs, the Add dialog
 - `js/profiles.js`: WireGuard profiles (VPN tab)
