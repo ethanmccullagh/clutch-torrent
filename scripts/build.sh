@@ -14,4 +14,11 @@ case "${GITHUB_REF:-}" in
   } ;;
 esac
 echo "Building Clutch ${tag#v}"
+
+# Keep Cargo.toml on the same version; cargo then updates Cargo.lock during the build.
+if ! grep -q "^version = \"${tag#v}\"" Cargo.toml; then
+  sed -i.bak "s/^version = .*/version = \"${tag#v}\"/" Cargo.toml
+  rm Cargo.toml.bak
+fi
+
 exec cargo tauri build "$@" --config "{\"version\": \"${tag#v}\"}"
