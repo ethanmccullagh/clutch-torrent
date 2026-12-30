@@ -31,6 +31,7 @@ jobs:
           - name: linux
             runner: ubuntu-22.04
             args: --bundles appimage
+            tauri-cli: x86_64-unknown-linux-gnu.tgz
             # The .zsync, made because UPDATE_INFORMATION is set, lets AppImage updaters (Gear Lever,
             # AppImageUpdate) check the latest release. appimagetool writes it into the build's
             # working directory, not beside the AppImage.
@@ -42,6 +43,7 @@ jobs:
           - name: windows
             runner: windows-latest
             args: --bundles nsis,msi
+            tauri-cli: x86_64-pc-windows-msvc.zip
             output: |
               target/release/bundle/nsis/*.exe
               target/release/bundle/msi/*.msi
@@ -51,6 +53,7 @@ jobs:
             # Intel: GitHub is short of Apple Silicon runners and drops jobs that wait 15 minutes.
             runner: macos-15-intel
             args: --bundles app,dmg --target universal-apple-darwin
+            tauri-cli: x86_64-apple-darwin.zip # matches the runner, not the app
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             output: |
               target/universal-apple-darwin/release/bundle/dmg/*.dmg
@@ -117,10 +120,27 @@ jobs:
         with:
           targets: ${{ matrix.rust-targets }}
 
+      # Saving takes minutes on macOS, and GitHub lets no other tag read a tag's cache. A tag can
+      # still read one from main, left by a manual run there in the last 7 days.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref_type == 'branch' }}
 
+      # Tauri's own prebuilt binary: `cargo install` compiles it for up to 16 minutes per release.
       - name: Install the Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
+        env:
+          VERSION: 2.13.1
+          ARCHIVE: cargo-tauri-${{ matrix.tauri-cli }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -O "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v$VERSION/$ARCHIVE"
+          mkdir tauri-cli
+          case "$ARCHIVE" in
+            *.zip) unzip -q "$ARCHIVE" -d tauri-cli ;;
+            *) tar -xzf "$ARCHIVE" -C tauri-cli ;;
+          esac
+          mv -f tauri-cli/cargo-tauri* ~/.cargo/bin/
+          cargo tauri --version
 
       # The version comes from the tag, or on a manual run from the most recent one.
       - name: Build
