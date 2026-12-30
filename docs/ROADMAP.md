@@ -23,7 +23,7 @@ Roughly in priority order.
 - **F3** Torrent details: choose which files to download.
 - **F19** Torrent details: a peer list (it shows only counts now).
 - **F4** Filter and search the torrent list.
-- **F5** Open `magnet:` links and `.torrent` files from the OS, and drag and drop onto the window.
+- **F5** Open `.torrent` files from the OS, and drag and drop onto the window.
 - **F6** System tray: close to tray, start on login.
 - **F7** Auto-update and code-signed builds, for Windows and Linux (macOS has both).
   - What the user sees: the same Update button and Updates settings as on macOS (`src/updates.rs`, `ui/js/updates.js`).
@@ -42,6 +42,7 @@ To try in the running app; delete each once it passes.
 
 - Start a torrent in the error state: it rechecks its files and resumes.
 - Torrent icons: video, audio, disc image, book and other each show theirs; a magnet still fetching metadata shows the generic one.
+- Magnet links, on each OS with another client installed: Settings shows that client until the button is pressed; then a link opens the Add dialog, with Clutch closed and running, and never a second Clutch.
 - VPN mode: turn it off and restart ("VPN: Off"), then on and restart (it connects).
 - Switch profile while a torrent runs: it pauses, then resumes. Delete the profile in use: torrents stay off. Cut the network: "Connecting…", then it reconnects.
 - Add a magnet, then change Maximum peers while it loads: it still appears.

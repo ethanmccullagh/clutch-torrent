@@ -1,6 +1,7 @@
 // No extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod magnet;
 mod profiles;
 mod settings;
 mod torrents;
@@ -52,10 +53,16 @@ fn main() {
     if let Err(e) = librqbit::try_increase_nofile_limit() {
         eprintln!("can't raise the open file limit: {e:#}");
     }
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // First: a second Clutch would make its own WireGuard handshake and break this one's tunnel.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            magnet::focus(app);
+            magnet::open(app, args.into_iter().skip(1));
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Found::default())
+        .manage(magnet::Opened::default())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let keys_path = settings_path.with_file_name("keys.json");
@@ -82,6 +89,7 @@ fn main() {
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .initialization_script(format!("window.__CLUTCH_THEME__ = {theme};"))
                 .build()?;
+            magnet::open(app.handle(), std::env::args().skip(1)); // Windows and Linux
 
             // Unreadable settings: as if on, so nothing runs directly.
             let vpn_mode = settings_error.is_some() || settings.uses_vpn();
@@ -184,8 +192,19 @@ fn main() {
             torrents::commands::subcategories,
             torrents::commands::preview_torrent,
             torrents::commands::remove_torrent,
-            torrents::commands::set_paused
+            torrents::commands::set_paused,
+            magnet::take_magnet_links,
+            magnet::magnet_handler,
+            magnet::make_magnet_default
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running the Tauri app");
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = event {
+            magnet::open(app, urls.into_iter().map(String::from));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }

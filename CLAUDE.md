@@ -8,7 +8,7 @@ One Cargo workspace: the root `Cargo.toml` lists the members and holds every dep
 
 The root is the app Clutch (crate `clutch`, a workspace member too):
 - `Cargo.toml`: the app's package, the workspace and the librqbit patch
-- `build.rs`, `tauri.conf.json` (window `"create": false`, CSP, bundling), `capabilities/` (the frontend's permissions), `icons/` (generated from `ui/icons/clutch-logo.svg`, see docs/DEVELOPMENT.md)
+- `build.rs`, `Info.plist` (merged into the macOS bundle's: the `magnet` scheme), `tauri.conf.json` (window `"create": false`, CSP, bundling), `capabilities/` (the frontend's permissions), `icons/` (generated from `ui/icons/clutch-logo.svg`, see docs/DEVELOPMENT.md)
 - `src/`: the app backend; `ui/`: its frontend
 - `bridge/`: crate `clutch-bridge`, WireGuard as a local SOCKS5 proxy (library and CLI), used by the app
 - `tools/ui-mock/`: the frontend in a browser with placeholder data

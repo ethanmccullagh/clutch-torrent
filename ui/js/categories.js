@@ -20,15 +20,33 @@ function showAddFolder() {
   $("add-folder").textContent = folder;
 }
 
-$("open-add").addEventListener("click", async () => {
+$("open-add").addEventListener("click", () => openAdd());
+// `magnet`: a link opened from the OS, filled in for the user to confirm.
+async function openAdd(magnet = "") {
   $("add-form").reset();
+  $("magnet").value = magnet;
   $("add-error").textContent = "";
   addSettings = null;
   $("add-submit").textContent = "Add";
   $("add-dialog").showModal();
   addSettings = await invoke("get_settings").catch(() => null); // none: no categories offered
   if (addSettings?.categories.length) $("add-submit").textContent = "Next";
-});
+}
+
+// Magnet links opened from the OS (src/magnet.rs), one Add dialog after another.
+const openedLinks = [];
+function addNextLink() {
+  if (!openedLinks.length || $("add-dialog").open || $("category-dialog").open) return;
+  openAdd(openedLinks.shift());
+}
+async function takeOpenedLinks() {
+  openedLinks.push(...(await invoke("take_magnet_links").catch(() => [])));
+  addNextLink();
+}
+window.__TAURI__.event.listen("magnet-links", takeOpenedLinks);
+takeOpenedLinks(); // links that came before the page
+$("add-dialog").addEventListener("close", addNextLink); // after a category step opened, it's open
+$("category-dialog").addEventListener("close", addNextLink);
 let addSettings = null; // read when the Add dialog opens
 let addingTorrent = null; // { name, args }: chosen in the Add dialog, waiting for a category
 

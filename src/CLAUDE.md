@@ -9,6 +9,7 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 - `vpn.rs`: `BridgeSlot`, connect/disconnect, `keep_connected`, `Status` for the status bar
 - `profiles.rs`: WireGuard profiles and their keys, import/delete commands
 - `updates.rs`: checks GitHub for a new release, installs it and restarts (macOS only)
+- `magnet.rs`: magnet links from the OS for the Add dialog, and making Clutch their default app (per OS)
 - `uploads.rs`: all-time upload totals (`uploads.json`), the ratio limit (`ratio-limit.json`)
 - `torrents.rs` + `torrents/`: the librqbit engine (rules: `torrents/CLAUDE.md`)
 
@@ -23,6 +24,8 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 - Private keys: the OS keyring (service `clutch`, account = profile id), or `keys.json` if the user chooses it when no keyring runs. Keyring calls can block on an unlock prompt: run them with `blocking`. Delete the key before the profile, so no key is left without one.
 - Updates: in VPN mode the check and the download go through the proxy port like everything else, never around it. An update must be signed with the private half of `tauri.conf.json`'s `pubkey` (docs/DEVELOPMENT.md): changing that key strands every installed copy.
 - The app's version is `app.package_info().version`, not `CARGO_PKG_VERSION`: `scripts/build.sh` sets it from the git tag.
+- One Clutch at a time (`tauri-plugin-single-instance`, the first plugin): a second would make its own WireGuard handshake and break the first one's tunnel. It hands its arguments (a magnet link on Windows and Linux) to the running one and exits.
+- Magnet links: Clutch never makes itself their default app except from the Settings button (`make_magnet_default`). So `magnet` isn't in a `deep-link` plugin config, which would make the Windows installer take it over; macOS lists it in `../Info.plist` at rank Alternate. Links are only ever filled into the Add dialog, never added unasked: any web page can open one.
 - The window is built in `main` so the saved theme is set (`__CLUTCH_THEME__`) before any page script runs.
 - librqbit counts uploads only while a torrent is live, from 0 after a pause or restart: totals are kept by info hash in `uploads.json`. Only `uploads::track` (one task, every second, not the page: its timers slow down while hidden) records them. A torrent stopped at the ratio limit is stopped once; started again by the user, it keeps seeding until the limit changes.
 

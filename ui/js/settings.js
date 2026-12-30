@@ -104,3 +104,26 @@ $("proxy-port").addEventListener("change", async () => {
     $("settings-error").textContent = String(error);
   }
 });
+
+// Settings → General: which app opens magnet links. Clutch takes them over only from this button.
+async function showMagnetHandler() {
+  const handler = await invoke("magnet_handler").catch((error) => ({ error }));
+  $("make-magnet-default").hidden = !!handler.clutch;
+  $("magnet-handler").textContent = handler.error
+    ? `Couldn't tell which app opens magnet links: ${handler.error}`
+    : handler.clutch
+      ? "Clutch opens magnet links."
+      : handler.name
+        ? `${handler.name} opens magnet links now.`
+        : "No app opens magnet links now.";
+}
+$("open-settings").addEventListener("click", showMagnetHandler);
+$("make-magnet-default").addEventListener("click", async () => {
+  try {
+    const done = await invoke("make_magnet_default");
+    if (!done) notify("Choose Clutch for MAGNET in the Default apps settings that just opened.");
+  } catch (error) {
+    notify(`Couldn't make Clutch open magnet links: ${error}`);
+  }
+  showMagnetHandler();
+});

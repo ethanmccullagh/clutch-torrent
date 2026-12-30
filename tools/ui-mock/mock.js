@@ -104,12 +104,17 @@ const commands = {
     throw "there is nothing to restart in the mockup";
   },
   set_paused: () => null,
+  // ?magnet: the mockup opens as if launched from a magnet link.
+  take_magnet_links: () => (params.has("magnet") ? [params.get("magnet") || "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Example"] : []),
+  magnet_handler: () => ({ clutch: false, name: "qBittorrent" }),
+  make_magnet_default: () => true,
   remove_torrent: ({ ids }) => {
     for (const id of ids) torrents.splice(torrents.findIndex((t) => t.id === id), 1);
   },
 };
 
 window.__TAURI__ = {
+  event: { listen: async () => () => {} },
   core: {
     Channel: class {},
     invoke: async (command, args) => {
