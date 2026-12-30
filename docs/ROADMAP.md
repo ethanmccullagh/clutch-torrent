@@ -27,7 +27,7 @@ Roughly in priority order.
 - **F6** System tray: close to tray, start on login.
 - **F7** Auto-update and code-signed builds, for Windows and Linux (macOS has both).
   - What the user sees: the same Update button and Updates settings as on macOS (`src/updates.rs`, `ui/js/updates.js`).
-  - What changes: `SUPPORTED` in `src/updates.rs`, update packages for each platform and their `latest.json` entries in `release.yml`, a Windows certificate. On Windows the installer closes the app itself, so stop the torrents in the updater's `on_before_exit`.
+  - What changes: `SUPPORTED` in `src/updates.rs`, update packages for each platform and their `latest.json` entries in `release-publish.sh` and `release.yml`, a Windows certificate. On Windows the installer closes the app itself, so stop the torrents in the updater's `on_before_exit`.
   - Tests: update an installed copy of the previous release on each platform.
 - **F8** Notify when a download finishes.
 - **F9** Download folder per torrent in the Add dialog.
