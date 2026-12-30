@@ -1,6 +1,7 @@
 # Build Clutch for Linux (AppImage), Windows (NSIS .exe and MSI installers) and macOS (universal .dmg).
-# A tag like v0.1.0 also publishes them as a GitHub Release; a manual run (Actions tab,
-# "Run workflow") only keeps them as downloadable artifacts.
+# The fallback for scripts/release-build.sh, which normally builds releases: it only runs by hand
+# (Actions tab, "Run workflow"). Run on a branch, it keeps them as downloadable artifacts; run on
+# a tag like v0.1.0, it also publishes them as a GitHub Release.
 # Build only: the tests need the private WireGuard config and the real tunnel (see CLAUDE.md).
 # macOS is signed and notarized when the APPLE_* secrets are set (see docs/DEVELOPMENT.md).
 # macOS also gets an update package (.app.tar.gz and .sig) when TAURI_SIGNING_PRIVATE_KEY is set.
@@ -8,8 +9,6 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       macos_only:

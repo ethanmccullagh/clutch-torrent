@@ -24,7 +24,7 @@
 
    | System | File | |
    |---|---|---|
-   | **Windows** (64-bit) | `Clutch_x64-setup.exe` (or `Clutch_x64_en-US.msi`) | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
+   | **Windows** (64-bit) | `Clutch_x64-setup.exe` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
    | **macOS** (Apple Silicon and Intel) | `Clutch_universal.dmg` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
    | **Linux** (64-bit) | `Clutch_amd64.AppImage` | [Download](https://github.com/ethanmccullagh/clutch-torrent/releases/latest) |
 
