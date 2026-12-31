@@ -28,9 +28,10 @@ jobs:
       fail-fast: false # one platform failing shouldn't hide whether the others build
       matrix:
         include:
-          # The oldest supported Ubuntu: an AppImage runs on systems with this glibc or newer.
+          # An AppImage runs on systems with this glibc or newer, and bundles this GTK: 22.04's can't
+          # take focus on Wayland (src/magnet.rs).
           - name: linux
-            runner: ubuntu-22.04
+            runner: ubuntu-24.04
             args: --bundles appimage
             # The .zsync, made because UPDATE_INFORMATION is set, lets AppImage updaters (Gear Lever,
             # AppImageUpdate) check the latest release. appimagetool writes it into the build's

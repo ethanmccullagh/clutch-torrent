@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
 /// Links opened from the OS that the page hasn't taken yet.
 #[derive(Default)]
@@ -12,23 +13,69 @@ fn is_magnet(arg: &str) -> bool {
         .is_some_and(|start| start.eq_ignore_ascii_case("magnet:?"))
 }
 
-/// Keeps the magnet links among `args` for the page and tells it.
+/// How `token_to_args` passes the token on.
+const TOKEN_ARG: &str = "--activation-token=";
+
+/// Wayland gives focus only to an app with the token of the user's click, which the new process gets
+/// in its environment. The single-instance plugin hands the running Clutch only arguments, so
+/// restart with the token as one.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn token_to_args() {
+    use std::os::unix::process::CommandExt;
+    const VAR: &str = "XDG_ACTIVATION_TOKEN";
+    let (Ok(token), Ok(exe)) = (std::env::var(VAR), std::env::current_exe()) else {
+        return;
+    };
+    let error = std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .arg(format!("{TOKEN_ARG}{token}"))
+        .env_remove(VAR)
+        .exec(); // returns only if it failed
+    eprintln!("can't pass on the focus token: {error}");
+}
+
+/// Handles the arguments of a Clutch the user started: focuses the window, keeps the magnet links
+/// for the page, and tells it and the user about them.
 pub fn open(app: &AppHandle, args: impl IntoIterator<Item = String>) {
+    let args: Vec<String> = args.into_iter().collect();
+    focus(app, args.iter().find_map(|a| a.strip_prefix(TOKEN_ARG)));
     let links: Vec<String> = args.into_iter().filter(|a| is_magnet(a)).collect();
     if links.is_empty() {
         return;
     }
     app.state::<Opened>().0.lock().unwrap().extend(links);
     let _ = app.emit("magnet-links", ());
-    focus(app);
+    // Nothing from the link: any web page can open one.
+    let notification = app
+        .notification()
+        .builder()
+        .title("Add torrent")
+        .body("A magnet link is waiting for you in Clutch.");
+    if let Err(e) = notification.show() {
+        eprintln!("can't show a notification: {e}");
+    }
 }
 
-pub fn focus(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+fn focus(app: &AppHandle, token: Option<&str>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(token) = token.map(String::from) {
+        use gtk::prelude::GtkWindowExt;
+        let main = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(main) = main.gtk_window() {
+                main.set_startup_id(&token); // on a visible window, GTK activates it with the token
+            }
+        });
+        return;
     }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let _ = token;
+    let _ = window.set_focus();
 }
 
 #[tauri::command]

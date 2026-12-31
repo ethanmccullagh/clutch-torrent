@@ -32,7 +32,7 @@ Set `TRACE_PACKETS=1` to print every packet (and routine socket events).
 The frontend in `ui/` is plain HTML, JS and CSS: there is no npm build step.
 
 ```sh
-cargo tauri dev                                   # run it (needs tauri-cli: cargo install tauri-cli)
+cargo tauri dev                                   # run it (needs tauri-cli: cargo install tauri-cli --locked; keep it current, 2.9.6 makes AppImages that open blank)
 cargo build                                       # build only
 NO_STRIP=true scripts/build.sh --bundles appimage  # AppImage (NO_STRIP: linuxdeploy's strip fails on Arch libraries)
 scripts/ui-mock.sh                                # the UI in a browser with placeholder data, no backend

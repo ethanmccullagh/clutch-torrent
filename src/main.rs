@@ -42,6 +42,10 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn main() {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    // First: it restarts the process.
+    magnet::token_to_args();
+
     // librqbit reports tracker errors only through `tracing`, at debug. Override with RUST_LOG.
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -56,10 +60,10 @@ fn main() {
     let app = tauri::Builder::default()
         // First: a second Clutch would make its own WireGuard handshake and break this one's tunnel.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            magnet::focus(app);
             magnet::open(app, args.into_iter().skip(1));
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Found::default())
         .manage(magnet::Opened::default())

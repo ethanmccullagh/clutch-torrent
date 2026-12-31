@@ -2,12 +2,12 @@
 
 Open work only; git keeps what's done.
 
-- Found a problem or an idea? Add a line with the next ID: B8, C6, F20 (B bug, C cleanup, F feature).
+- Found a problem or an idea? Add a line with the next ID: B9, C6, F20 (B bug, C cleanup, F feature).
 - Done? Delete its line and say its ID, for the commit message.
 
 ## Bugs
 
-None known.
+- **B8** When the VPN server completes the handshake but passes no traffic (no DNS either), Clutch only shows port forwarding "Retrying: no NAT-PMP reply". Say that the VPN itself passes nothing.
 
 ## Cleanup
 

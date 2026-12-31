@@ -38,6 +38,7 @@
      chmod +x Clutch_*.AppImage
      ./Clutch_*.AppImage
      ```
+     It needs a system from 2024 or newer (glibc 2.39), such as Ubuntu 24.04 or Debian 13.
 
    On macOS and Linux, Clutch tells you when there is a new version and can install it (turn the check off in
    **Settings → General**).
