@@ -8,7 +8,7 @@ Tauri backend: VPN profiles, the bridge, settings, and the torrent engine. Front
 - `settings.rs`: `Settings` (settings.json), `write_atomically`, settings commands
 - `vpn.rs`: `BridgeSlot`, connect/disconnect, `keep_connected`, `Status` for the status bar
 - `profiles.rs`: WireGuard profiles and their keys, import/delete commands
-- `updates.rs`: checks GitHub for a new release, installs it and restarts (macOS only)
+- `updates.rs`: checks GitHub for a new release, installs it and restarts (macOS and the Linux AppImage)
 - `magnet.rs`: magnet links from the OS for the Add dialog, and making Clutch their default app (per OS)
 - `uploads.rs`: all-time upload totals (`uploads.json`), the ratio limit (`ratio-limit.json`)
 - `torrents.rs` + `torrents/`: the librqbit engine (rules: `torrents/CLAUDE.md`)

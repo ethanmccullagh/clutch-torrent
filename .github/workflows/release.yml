@@ -3,7 +3,8 @@
 # "Run workflow") only keeps them as downloadable artifacts.
 # Build only: the tests need the private WireGuard config and the real tunnel (see CLAUDE.md).
 # macOS is signed and notarized when the APPLE_* secrets are set (see docs/DEVELOPMENT.md).
-# macOS also gets an update package (.app.tar.gz and .sig) when TAURI_SIGNING_PRIVATE_KEY is set.
+# With TAURI_SIGNING_PRIVATE_KEY set, macOS also gets an update package (.app.tar.gz and .sig), and
+# the AppImage, which is its own update package, a .sig.
 # Windows is unsigned: SmartScreen warns on first launch (see README.md).
 name: Release
 
@@ -36,6 +37,7 @@ jobs:
             # working directory, not beside the AppImage.
             output: |
               target/release/bundle/appimage/*.AppImage
+              target/release/bundle/appimage/*.AppImage.sig
               *.AppImage.zsync
           # Both installers: some antivirus is said to trust an MSI more; neither avoids SmartScreen.
           # The MSI installs for all users (asks for admin), the NSIS .exe for the current user.
@@ -64,7 +66,7 @@ jobs:
       # First, so a missing secret fails in seconds and not after the whole build.
       - name: Check the signing secrets
         id: signing
-        if: matrix.name == 'macos'
+        if: matrix.name != 'windows'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -81,6 +83,7 @@ jobs:
           else
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set, so there will be no update package."
           fi
+          if [[ "${{ matrix.name }}" != macos ]]; then exit 0; fi
           missing=()
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [[ -z "${!name}" ]]; then missing+=("$name"); fi
@@ -130,7 +133,7 @@ jobs:
           APPLE_ID: ${{ matrix.name == 'macos' && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ matrix.name == 'macos' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ matrix.name == 'macos' && secrets.APPLE_TEAM_ID || '' }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ matrix.name == 'macos' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ matrix.name != 'windows' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" # the key has none
         # On Linux, linuxdeploy embeds this in the AppImage and writes the .zsync it points to.
         run: |
@@ -162,7 +165,11 @@ jobs:
       - name: Check the update package
         if: steps.signing.outputs.updates == 'true'
         run: |
-          bundle=target/universal-apple-darwin/release/bundle/macos/Clutch.app.tar.gz
+          if [[ "${{ matrix.name }}" == linux ]]; then
+            bundle=$(echo target/release/bundle/appimage/*.AppImage)
+          else
+            bundle=target/universal-apple-darwin/release/bundle/macos/Clutch.app.tar.gz
+          fi
           # Both are base64 of a minisign file; its second line starts with the key's id.
           key_id() { base64 --decode | sed -n 2p | base64 --decode | head -c 10 | tail -c 8 | od -An -tx1; }
           signed_with=$(key_id < "$bundle.sig")
@@ -219,11 +226,15 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           package="Clutch_${version}_universal.app.tar.gz"
           find dist -name Clutch.app.tar.gz -exec mv {} "dist/$package" \;
+          appimage=$(basename "$(find dist -name '*.AppImage')")
           jq -n --arg version "$version" \
-            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$package" \
-            --rawfile signature "$(find dist -name '*.app.tar.gz.sig')" \
-            '{version: $version, platforms: ({url: $url, signature: $signature} |
-              {"darwin-aarch64": ., "darwin-x86_64": .})}' > latest.json
-          find dist -name '*.app.tar.gz.sig' -delete
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
+            --arg package "$package" --arg appimage "$appimage" \
+            --rawfile mac "$(find dist -name '*.app.tar.gz.sig')" \
+            --rawfile linux "$(find dist -name '*.AppImage.sig')" \
+            '{version: $version, platforms: ({url: "\($url)/\($package)", signature: $mac} |
+              {"darwin-aarch64": ., "darwin-x86_64": .,
+               "linux-x86_64": {url: "\($url)/\($appimage)", signature: $linux}})}' > latest.json
+          find dist -name '*.sig' -delete
           mv latest.json dist/
           gh release create "$GITHUB_REF_NAME" $(find dist -type f) --repo "$GITHUB_REPOSITORY" --generate-notes

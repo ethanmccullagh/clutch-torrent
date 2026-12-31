@@ -25,10 +25,10 @@ Roughly in priority order.
 - **F4** Filter and search the torrent list.
 - **F5** Open `.torrent` files from the OS, and drag and drop onto the window.
 - **F6** System tray: close to tray, start on login.
-- **F7** Auto-update and code-signed builds, for Windows and Linux (macOS has both).
+- **F7** Auto-update and code-signed builds, for Windows.
   - What the user sees: the same Update button and Updates settings as on macOS (`src/updates.rs`, `ui/js/updates.js`).
-  - What changes: `SUPPORTED` in `src/updates.rs`, update packages for each platform and their `latest.json` entries in `release.yml`, a Windows certificate. On Windows the installer closes the app itself, so stop the torrents in the updater's `on_before_exit`.
-  - Tests: update an installed copy of the previous release on each platform.
+  - What changes: `supported` in `src/updates.rs`, an update package and its `latest.json` entry in `release.yml`, a Windows certificate. The installer closes the app itself, so stop the torrents in the updater's `on_before_exit`.
+  - Tests: update an installed copy of the previous release.
 - **F8** Notify when a download finishes.
 - **F9** Download folder per torrent in the Add dialog.
 - **F10** WireGuard endpoints given as hostnames (refused at import now).

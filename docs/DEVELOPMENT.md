@@ -64,7 +64,9 @@ The macOS build is signed with a Developer ID Application certificate and notari
 
 ### Updates
 
-Clutch on macOS updates itself: it reads `latest.json` from the latest GitHub release, and installs the `.app.tar.gz` it points to if the signature matches the `pubkey` in `tauri.conf.json`. The release workflow makes both. Pre-releases aren't offered, and Clutch 0.5.0 and older can't update themselves.
+Clutch on macOS and the Linux AppImage update themselves: they read `latest.json` from the latest GitHub release, and install the package it points to (the `.app.tar.gz`, or the AppImage itself) if its signature matches the `pubkey` in `tauri.conf.json`. The release workflow makes them all. Pre-releases aren't offered. Clutch 0.5.0 and older on macOS, and 0.7.0 and older on Linux, can't update themselves.
+
+An updated AppImage keeps its file name, so one downloaded as `Clutch_0.8.0_amd64.AppImage` is still called that.
 
 The signature needs the repository secret `TAURI_SIGNING_PRIVATE_KEY`, the private half of that `pubkey` (it has no password). It is separate from Apple's certificate. A tagged release fails without it; a manual run only skips the update package. Keep a copy outside GitHub, which never shows a secret again: without it, installed copies can't be updated any more, only replaced by hand.
 

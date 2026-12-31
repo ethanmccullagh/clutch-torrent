@@ -4,11 +4,20 @@ use serde::Serialize;
 use std::time::Duration;
 use tauri::async_runtime::Mutex;
 use tauri::ipc::Channel;
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
-/// Only the Mac release is packaged for updating (`release.yml`).
-const SUPPORTED: bool = cfg!(target_os = "macos");
+/// Only the Mac app and the AppImage are packaged for updating (`release.yml`).
+fn supported() -> bool {
+    match bundle_type() {
+        Some(BundleType::App) => true,
+        // $APPIMAGE is the file to replace. Alone it proves nothing: a dev build started from
+        // another AppImage's terminal inherits that one's.
+        Some(BundleType::AppImage) => std::env::var_os("APPIMAGE").is_some(),
+        _ => false,
+    }
+}
 
 /// The update found by the last check.
 #[derive(Default)]
@@ -28,7 +37,7 @@ pub fn update_settings(
     state: State<'_, AppState>,
 ) -> Result<UpdateSettings, String> {
     Ok(UpdateSettings {
-        supported: SUPPORTED,
+        supported: supported(),
         version: app.package_info().version.to_string(),
         check_for_updates: Settings::load(&state.settings_path)?.check_for_updates,
     })
@@ -71,7 +80,7 @@ pub async fn check_for_update(
     state: State<'_, AppState>,
     found: State<'_, Found>,
 ) -> Result<Option<String>, String> {
-    if !SUPPORTED {
+    if !supported() {
         return Err("this build can't update itself".into());
     }
     let update = updater(&app, proxy(&state).await?)?

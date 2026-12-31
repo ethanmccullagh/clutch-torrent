@@ -38,9 +38,8 @@
      chmod +x Clutch_*.AppImage
      ./Clutch_*.AppImage
      ```
-     AppImage managers such as Gear Lever can keep it up to date.
 
-   On macOS, Clutch tells you when there is a new version and can install it (turn the check off in
+   On macOS and Linux, Clutch tells you when there is a new version and can install it (turn the check off in
    **Settings → General**).
 3. **Get a WireGuard config** from your VPN provider (see
    [Getting a WireGuard config](#getting-a-wireguard-config) below).
